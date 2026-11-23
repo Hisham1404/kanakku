@@ -64,10 +64,11 @@ abstract class TemplateSet(val id: String, val bank: Bank, val version: Int) {
     /**
      * Builds a transaction from the standard group names. When the SMS has no date, the
      * date is the day the SMS arrived, and the transaction records that it was a fallback.
-     * When the SMS gives only a foreign amount, the rupee amount is 0 and the transaction
-     * carries [TxnHint.INR_AMOUNT_MISSING] so it goes to review. An alert for ₹0, usually
-     * a merchant checking a card, becomes a [NoticeType.ZERO_AMOUNT] notice: no money moved.
-     * Returns null when no amount can be read, so the next template can try.
+     * When the SMS gives only a foreign amount, or a rupee amount of 0 next to a foreign
+     * amount, the rupee amount is 0 and the transaction carries [TxnHint.INR_AMOUNT_MISSING]
+     * so it goes to review. An alert for ₹0 with no foreign amount (or a foreign amount of 0),
+     * usually a merchant checking a card, becomes a [NoticeType.ZERO_AMOUNT] notice: no money
+     * moved. Returns null when no amount can be read, so the next template can try.
      */
     protected fun transaction(
         f: Fields,
@@ -83,10 +84,12 @@ abstract class TemplateSet(val id: String, val bank: Bank, val version: Int) {
         val amount = f.paise("amount")
         val foreign = f["fcur"]?.let { cur -> f.paise("famount")?.let { ForeignAmount(cur.uppercase(), it) } }
         if (amount == null && foreign == null) return null
-        if (amount == 0L && foreign == null) return BankMessage.Notice(NoticeType.ZERO_AMOUNT, f["digits"], 0)
+        val rupeesGiven = amount != null && amount > 0
+        val foreignGiven = foreign != null && foreign.minorUnits > 0
+        if (!rupeesGiven && !foreignGiven) return BankMessage.Notice(NoticeType.ZERO_AMOUNT, f["digits"], 0)
         var allHints = hints
         if (foreign != null) allHints = allHints + TxnHint.FOREIGN_CURRENCY
-        if (amount == null) allHints = allHints + TxnHint.INR_AMOUNT_MISSING
+        if (!rupeesGiven) allHints = allHints + TxnHint.INR_AMOUNT_MISSING
         val written = f.date("date")
         return BankMessage.Transaction(
             ParsedTransaction(
