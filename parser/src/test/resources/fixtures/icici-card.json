@@ -48,6 +48,21 @@
       }
     },
     {
+      "name": "card spend with a zero-width space between INR and the amount",
+      "sender": "AD-ICICIT-S",
+      "receivedAt": "2026-11-21T21:05:00+05:30",
+      "body": "INR\u200B450.00 spent using ICICI Bank Card XX4001 on 21-Nov-26 on STARLINE CINEMAS. Avl Limit: INR 54,320.00. If not you, call 1800000000/SMS BLOCK 4001 to 9000000000",
+      "expect": {
+        "outcome": "recognised",
+        "template": "card-spend-using",
+        "transaction": {
+          "instrument": "CREDIT_CARD", "accountDigits": "4001", "amountPaise": 45000,
+          "direction": "DEBIT", "channel": "CARD", "counterparty": "STARLINE CINEMAS",
+          "date": "2026-11-21", "availableLimitPaise": 5432000
+        }
+      }
+    },
+    {
       "name": "card spend where ICICI writes a UPI reference instead of the merchant",
       "sender": "JD-ICICIT-S",
       "receivedAt": "2026-08-14T13:30:00+05:30",

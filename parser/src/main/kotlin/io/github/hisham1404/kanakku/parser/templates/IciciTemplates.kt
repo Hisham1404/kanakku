@@ -11,6 +11,7 @@ import io.github.hisham1404.kanakku.parser.Sms
 import io.github.hisham1404.kanakku.parser.Template
 import io.github.hisham1404.kanakku.parser.TemplateSet
 import io.github.hisham1404.kanakku.parser.TxnHint
+import io.github.hisham1404.kanakku.parser.parserRegex
 
 // The example above each template is made up, in the shape of a real ICICI message.
 // Names, amounts, references and phone numbers in them are invented. Real messages live
@@ -20,8 +21,8 @@ import io.github.hisham1404.kanakku.parser.TxnHint
  * The ICICI Bank credit card. Its messages come from the same sender IDs as the savings
  * account, so this set is tried first and only matches wording that names the card.
  */
-object IciciCardTemplates : TemplateSet(id = "icici-card", bank = Bank.ICICI, version = 1) {
-    private val UPI_REF = Regex("""^UPI-(\d+)$""", RegexOption.IGNORE_CASE)
+object IciciCardTemplates : TemplateSet(id = "icici-card", bank = Bank.ICICI, version = 2) {
+    private val UPI_REF = parserRegex("""^UPI-(\d+)$""", ignoreCase = true)
 
     override val templates = listOf(
         // ICICI Bank Credit Card XX4001 debited for INR 99.00 on 21-Nov-26 for UPI-604512398765-RIVERSIDE CAFE. To dispute call 1800000000/SMS BLOCK 4001 to 9000000000
@@ -103,7 +104,7 @@ object IciciCardTemplates : TemplateSet(id = "icici-card", bank = Bank.ICICI, ve
 }
 
 /** The ICICI Bank savings account and its debit card. */
-object IciciBankTemplates : TemplateSet(id = "icici-bank", bank = Bank.ICICI, version = 1) {
+object IciciBankTemplates : TemplateSet(id = "icici-bank", bank = Bank.ICICI, version = 2) {
 
     override val templates = listOf(
         // ICICI Bank Acct XX512 debited for Rs 1,240.00 on 21-Nov-26; ROHAN MEHRA credited. UPI:604512398765. Call 1800000000 for dispute. SMS BLOCK 512 to 9000000000.
@@ -151,7 +152,7 @@ object IciciBankTemplates : TemplateSet(id = "icici-bank", bank = Bank.ICICI, ve
             "debit-with-info",
             """ICICI Bank Acc(?:t|ount)? ${P.masked()} debited ${P.money()} on ${P.date()} ?(?:Info:? ?)?(?<party>.+?)\.? ?Av[lb] Bal:? ${P.money("balance")}""",
         ) { f, sms ->
-            transaction(f, sms, Instrument.BANK_ACCOUNT, Direction.DEBIT, channelFromInfo(f["party"]), hintsFromInfo(f["party"]))
+            transaction(f, sms, Instrument.BANK_ACCOUNT, Direction.DEBIT, channelFromInfo(f["party"]), hintsFromInfo(f["party"], Direction.DEBIT))
         },
 
         // ICICI Bank Account XX512 credited:Rs. 12,000.00 on 19-Nov-26. Info INF*INFT*123456789012*Rent*. Available Balance is Rs. 52,120.55.
@@ -159,7 +160,7 @@ object IciciBankTemplates : TemplateSet(id = "icici-bank", bank = Bank.ICICI, ve
             "credit-with-info",
             """ICICI Bank Acc(?:t|ount)? ${P.masked()} (?:is )?credited:? ?${P.money()} on ${P.date()}\.? ?Info:? ?(?<party>.+?)\.? ?(?:The )?(?:Avl|Avb|Available) Bal(?:ance)?(?: is)?:? ${P.money("balance")}""",
         ) { f, sms ->
-            transaction(f, sms, Instrument.BANK_ACCOUNT, Direction.CREDIT, channelFromInfo(f["party"]), hintsFromInfo(f["party"]))
+            transaction(f, sms, Instrument.BANK_ACCOUNT, Direction.CREDIT, channelFromInfo(f["party"]), hintsFromInfo(f["party"], Direction.CREDIT))
         },
 
         // Rs 199.00 debited from ICICI Bank Savings Account XX512 on 14-Sep-26 towards NimbusCloud for UPI Mandate AutoPay Retrieval Ref No.604512398772
@@ -176,7 +177,7 @@ object IciciBankTemplates : TemplateSet(id = "icici-bank", bank = Bank.ICICI, ve
             "debit-from-account",
             """${P.money()} debited from ICICI Bank (?:Savings )?Acc(?:t|ount)? ${P.masked()} on ${P.date()} (?<party>.+?)\.? ?(?:Avl )?Bal:? ${P.money("balance")}""",
         ) { f, sms ->
-            transaction(f, sms, Instrument.BANK_ACCOUNT, Direction.DEBIT, channelFromInfo(f["party"]), hintsFromInfo(f["party"]))
+            transaction(f, sms, Instrument.BANK_ACCOUNT, Direction.DEBIT, channelFromInfo(f["party"]), hintsFromInfo(f["party"], Direction.DEBIT))
         },
 
         // Transaction of INR 1,500.00 on your ICICI Bank Debit Card XX7788 was declined due to incorrect PIN. Visit the iMobile app to set a new PIN.
@@ -243,12 +244,19 @@ object IciciBankTemplates : TemplateSet(id = "icici-bank", bank = Bank.ICICI, ve
         }
     }
 
-    private fun hintsFromInfo(info: String?): Set<TxnHint> {
+    /**
+     * Facts an Info code states. Interest counts only on a credit and a mandate only on a debit:
+     * money that arrives by ACH, such as a dividend, is not a mandate debit, though its channel
+     * ([channelFromInfo]) is still AUTOPAY.
+     */
+    private fun hintsFromInfo(info: String?, direction: Direction): Set<TxnHint> {
         val code = info?.uppercase() ?: return emptySet()
         return buildSet {
             if (code.startsWith("ATM") || code.startsWith("NWD") || code.startsWith("NFS")) add(TxnHint.ATM_WITHDRAWAL)
-            if (code.startsWith("ACH") || code.startsWith("NACH") || code.startsWith("ECS")) add(TxnHint.AUTOPAY)
-            if ("INT.PD" in code || "INTEREST" in code) add(TxnHint.INTEREST)
+            if (direction == Direction.DEBIT && (code.startsWith("ACH") || code.startsWith("NACH") || code.startsWith("ECS"))) {
+                add(TxnHint.AUTOPAY)
+            }
+            if (direction == Direction.CREDIT && ("INT.PD" in code || "INTEREST" in code)) add(TxnHint.INTEREST)
             if ("CHRG" in code || "CHARGE" in code || " FEE" in code || "GST" in code) add(TxnHint.FEE)
         }
     }

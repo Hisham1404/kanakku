@@ -67,7 +67,8 @@ The order of work and the gate for each phase are in the PRD section "Build plan
 Run these from the project root. Set `JAVA_HOME` to the Temurin 21 JDK in `%USERPROFILE%\.jdks\temurin-21.0.13.1` first. The Android SDK path lives in `local.properties`, which is not committed.
 
 - Build: `.\gradlew.bat :app:assembleDebug`
-- Parser tests: `.\gradlew.bat :parser:test`. When `private/corpus/bank-sms.jsonl` exists, this also runs the parser over the real messages, fails on any value it cannot find in its SMS, and writes `private/reports/parser-coverage.md`.
+- Parser tests: `.\gradlew.bat :parser:test`. It runs every test twice: normally, then with Unicode regex rules close to the phone's (`androidLikeTest`; close, not equal, so new patterns follow the rules in `ParserRegex.kt`). When `private/corpus/bank-sms.jsonl` exists, both runs also parse the real messages and fail on any value they cannot find in its SMS. They write their reports to `private/reports/` (`parser-coverage*.md`, `parser-outcomes*.txt`), and the second run fails if it reads any real message differently from the first.
+- Rebuild that corpus from an SMS Backup & Restore file: `python -I -X utf8 tools/extract_bank_corpus.py <backup.xml> private/corpus/bank-sms.jsonl`. When `Banks.kt` learns a new sender code, add it to the script's list too.
 - Install on the phone over USB: `.\gradlew.bat :app:installDebug`
-- Before every commit: `python -I -X utf8 tools/leak_check.py`. It fails if a real value from `private/` (account digits, UPI IDs, names, long numbers) is in any file Git would commit.
+- Before every commit: `python -I -X utf8 tools/leak_check.py`. It fails if a real value from `private/corpus/bank-sms.jsonl` (account digits, UPI IDs, payee names, numbers of 6 or more digits) is in any file Git would commit. It cannot see amounts, dates, short numbers or counts written in prose, so fixtures and comments must be invented anyway.
 - Run one Gradle build at a time. This PC has little free memory.

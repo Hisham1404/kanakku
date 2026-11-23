@@ -42,13 +42,46 @@ class OtpDetectorTest {
     }
 
     @Test
+    fun `finds a code before a word that ends in a zero-width joiner`() {
+        // "ലോഗിന്" + joiner is "login" in Malayalam, written the older way with a zero-width
+        // joiner (\u200D) at the end. The phone's \w took the joiner as part of the word.
+        val message = "123456 is your MyShop ലോഗിന്\u200D OTP. Do not share it with anyone."
+        assertTrue(OtpDetector.isOtp(message), message)
+    }
+
+    @Test
+    fun `finds codes next to an invisible character such as a zero-width space`() {
+        // On the phone, \b is never a word boundary just before an invisible format character
+        // (\u200B here), and it looks back past one. The patterns use ASCII_WORD_START and
+        // ASCII_WORD_END instead, so the phone finds these OTPs too. The laptop reads \b next to
+        // these characters the same way with or without that fix, so these cases document the
+        // shapes; the check in ParserRegexTest that the filters use no \b is what guards them.
+        listOf(
+            "482913 - your OTP\u200B for login to MyShop. Do not share it with anyone.",
+            "482913 is your login code\u200B for MyShop. Do not share it with anyone.",
+            "482913 is your PIN\u200B for card activation. Do not share it with anyone.",
+            "Dear\u200B Customer, 482913 is your OTP for login. Do not share it with anyone.",
+            "Your one time PIN\u200B is 482913. Do not share it with anyone.",
+            "OTP\u200B for login is 482913. Do not share it with anyone.",
+            "Your login\u200BOTP: 482913. Do not share it with anyone.",
+            "Login\u200Buse 482913 as your OTP. Do not share it with anyone.",
+            // Other invisible characters: a left-to-right mark, a soft hyphen, a word joiner and a
+            // zero-width no-break space.
+            "OTP\u200E for login is 482913. Do not share it with anyone.",
+            "OTP\u00AD for login is 482913. Do not share it with anyone.",
+            "OTP\u2060 for login is 482913. Do not share it with anyone.",
+            "OTP\uFEFF for login is 482913. Do not share it with anyone.",
+        ).forEach { assertTrue(OtpDetector.isOtp(it), it) }
+    }
+
+    @Test
     fun `keeps alerts that start with a number and a dash but carry no code`() {
         listOf(
             // A date first, with the OTP warning only at the end.
             "2026-11-21: Rs 250.00 debited from A/c XX1234 to MANGO MART. Never share your OTP with anyone.",
             // A number and a dash first, money moved, and OTP wording too far from the start.
             "604512- Rs 1,240.00 debited from your A/c XX1234 via UPI. Never share your OTP with anyone.",
-            "Rs 412.50 debited via UPI on 14-05-2024 18:22:41 to VPA rohan.m@okicici.Ref No 413512398765.Small txns?Use UPI Lite!-Federal Bank",
+            "Rs 412.50 debited via UPI on 14-05-2024 18:22:41 to VPA rohan.m@okexample.Ref No 413512398765.Small txns?Use UPI Lite!-Federal Bank",
             "Dear Customer, your FedMobile registration has been initiated. Please do not share your card details/OTP/CVV to anyone -Federal Bank",
             // A greeting, then a date or masked account digits and a dash.
             "Dear Customer, 2026-11-21: Rs 250.00 debited from A/c XX1234 to MANGO MART. Never share your OTP with anyone.",

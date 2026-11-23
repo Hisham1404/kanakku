@@ -20,6 +20,6 @@ internal object P {
     /** Masked digits such as XX512, XXX512, X1234, xx9876 or **1234. Captures only the digits. */
     fun masked(group: String = "digits") = """[X*]+(?<$group>\d{3,6})"""
 
-    /** A UPI ID such as name@okaxis. */
+    /** A UPI ID such as name@okexample. */
     fun vpa(group: String = "vpa") = """(?<$group>[a-z0-9][a-z0-9._-]*@[a-z][a-z0-9]+)"""
 }

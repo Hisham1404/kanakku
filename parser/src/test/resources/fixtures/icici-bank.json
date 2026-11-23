@@ -21,14 +21,14 @@
       "name": "UPI payment where the payee is shown as a UPI ID",
       "sender": "AX-ICICIT-S",
       "receivedAt": "2026-11-20T08:00:00+05:30",
-      "body": "ICICI Bank Acct XX512 debited for Rs 60.00 on 20-Nov-26; hilltopbooks@okicici credited. UPI:604512398766. Call 1800000000 for dispute. SMS BLOCK 512 to 9000000000.",
+      "body": "ICICI Bank Acct XX512 debited for Rs 60.00 on 20-Nov-26; hilltopbooks@okexample credited. UPI:604512398766. Call 1800000000 for dispute. SMS BLOCK 512 to 9000000000.",
       "expect": {
         "outcome": "recognised",
         "template": "upi-debit",
         "transaction": {
           "instrument": "BANK_ACCOUNT", "accountDigits": "512", "amountPaise": 6000,
-          "direction": "DEBIT", "channel": "UPI", "counterparty": "hilltopbooks@okicici",
-          "vpa": "hilltopbooks@okicici", "reference": "604512398766", "date": "2026-11-20"
+          "direction": "DEBIT", "channel": "UPI", "counterparty": "hilltopbooks@okexample",
+          "vpa": "hilltopbooks@okexample", "reference": "604512398766", "date": "2026-11-20"
         }
       }
     },
@@ -132,6 +132,66 @@
           "instrument": "BANK_ACCOUNT", "accountDigits": "512", "amountPaise": 1200000,
           "direction": "CREDIT", "channel": "NETBANKING", "counterparty": "INF*INFT*123456789012*Rent*",
           "date": "2026-11-19", "balancePaise": 5212055
+        }
+      }
+    },
+    {
+      "name": "dividend received by ACH is not a mandate debit",
+      "sender": "AX-ICICIT-S",
+      "receivedAt": "2026-11-21T11:00:00+05:30",
+      "body": "ICICI Bank Account XX512 credited:Rs. 1,250.00 on 21-Nov-26. Info ACH*NIMBUS DIVIDEND*. Available Balance is Rs. 53,370.55.",
+      "expect": {
+        "outcome": "recognised",
+        "template": "credit-with-info",
+        "transaction": {
+          "instrument": "BANK_ACCOUNT", "accountDigits": "512", "amountPaise": 125000,
+          "direction": "CREDIT", "channel": "AUTOPAY", "counterparty": "ACH*NIMBUS DIVIDEND*",
+          "date": "2026-11-21", "balancePaise": 5337055
+        }
+      }
+    },
+    {
+      "name": "mandate debit by ACH is marked as autopay",
+      "sender": "AX-ICICIT-S",
+      "receivedAt": "2026-11-18T12:00:00+05:30",
+      "body": "ICICI Bank Acc XX512 debited Rs. 2,150.00 on 18-Nov-26 InfoACH*NIMBUS MF*. Avl Bal Rs. 40,120.55. To dispute call 1800000000",
+      "expect": {
+        "outcome": "recognised",
+        "template": "debit-with-info",
+        "transaction": {
+          "instrument": "BANK_ACCOUNT", "accountDigits": "512", "amountPaise": 215000,
+          "direction": "DEBIT", "channel": "AUTOPAY", "counterparty": "ACH*NIMBUS MF*",
+          "date": "2026-11-18", "balancePaise": 4012055, "hints": ["AUTOPAY"]
+        }
+      }
+    },
+    {
+      "name": "savings interest credited, INT.PD in the Info, is marked as interest",
+      "sender": "AX-ICICIT-S",
+      "receivedAt": "2026-09-30T12:00:00+05:30",
+      "body": "ICICI Bank Account XX512 credited:Rs. 120.00 on 30-Sep-26. Info INT.PD:01-07-26 TO 30-09-26. Available Balance is Rs. 52,240.55.",
+      "expect": {
+        "outcome": "recognised",
+        "template": "credit-with-info",
+        "transaction": {
+          "instrument": "BANK_ACCOUNT", "accountDigits": "512", "amountPaise": 12000,
+          "direction": "CREDIT", "channel": "OTHER", "counterparty": "INT.PD:01-07-26 TO 30-09-26",
+          "date": "2026-09-30", "balancePaise": 5224055, "hints": ["INTEREST"]
+        }
+      }
+    },
+    {
+      "name": "overdraft interest taken is not interest earned",
+      "sender": "AX-ICICIT-S",
+      "receivedAt": "2026-09-30T12:05:00+05:30",
+      "body": "ICICI Bank Acc XX512 debited Rs. 85.00 on 30-Sep-26 Info OD INTEREST 01-07-26 TO 30-09-26. Avl Bal Rs. 40,035.55. To dispute call 1800000000",
+      "expect": {
+        "outcome": "recognised",
+        "template": "debit-with-info",
+        "transaction": {
+          "instrument": "BANK_ACCOUNT", "accountDigits": "512", "amountPaise": 8500,
+          "direction": "DEBIT", "channel": "OTHER", "counterparty": "OD INTEREST 01-07-26 TO 30-09-26",
+          "date": "2026-09-30", "balancePaise": 4003555
         }
       }
     },
@@ -244,6 +304,16 @@
       }
     },
     {
+      "name": "mandate amount with a zero-width space inside the number is read whole",
+      "sender": "AX-ICICIT-S",
+      "body": "Your AutoPay mandate with ASPRESENTED is successfully created towards NimbusCloud from 20-Nov-26 to 20-Nov-31 for Rs 2,0\u200B00.00, RRN 604512398770-ICICI Bank.",
+      "expect": {
+        "outcome": "recognised",
+        "template": "autopay-mandate",
+        "notice": { "type": "MANDATE", "amountPaise": 200000 }
+      }
+    },
+    {
       "name": "UPI cooling period notice",
       "sender": "JD-ICICIT-S",
       "body": "Dear Customer, your cooling period limit is Rs 5000, for the first 24 hours. Do not share UPI PIN/Card details/OTP/CVV with anyone-ICICI Bank.",
@@ -289,6 +359,30 @@
       "name": "money message no template knows goes to the unknown queue",
       "sender": "AXICICIB",
       "body": "Dear Sir/Madam, you have made a payment of Rs. 4500.00 to CITY UNIVERSITY vide eazypay reference ID 604512398774123.",
+      "expect": { "outcome": "unknown", "bank": "ICICI" }
+    },
+    {
+      "name": "UPI payment the bank could not confirm goes to the unknown queue, not the service notices",
+      "sender": "JX-ICICIT-S",
+      "body": "We're unable to confirm UPI Payment txn of 1250.00 on ICICI Bank Savings Acc XX512 on 21-NOV-26. To dispute call 1800000000. To unblock call 1800000000 or 9000000000 if not in India",
+      "expect": { "outcome": "unknown", "bank": "ICICI" }
+    },
+    {
+      "name": "card charged in a new wording with no amount goes to the unknown queue, because 'charged' is a money word",
+      "sender": "JX-ICICIT-S",
+      "body": "Dear Customer, your card was charged for the NIMBUS CLOUD subscription today. Call 1800000000 if not you -ICICI Bank",
+      "expect": { "outcome": "unknown", "bank": "ICICI" }
+    },
+    {
+      "name": "purchase in a new wording with no amount goes to the unknown queue, because 'purchased' is a money word",
+      "sender": "JX-ICICIT-S",
+      "body": "Dear Customer, you purchased NIMBUS CLOUD on your ICICI Bank Debit Card XX7788 today. Call 1800000000 if not you",
+      "expect": { "outcome": "unknown", "bank": "ICICI" }
+    },
+    {
+      "name": "pending card payment with no currency goes to the unknown queue, because 'transaction of' is a money word",
+      "sender": "JX-ICICIT-S",
+      "body": "Dear Customer, your transaction of 1250.00 on ICICI Bank Debit Card XX7788 is pending. Call 1800000000",
       "expect": { "outcome": "unknown", "bank": "ICICI" }
     }
   ]

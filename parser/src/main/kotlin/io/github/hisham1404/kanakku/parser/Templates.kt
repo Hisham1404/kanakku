@@ -18,9 +18,9 @@ class Template(
     pattern: String,
     private val read: (Fields, Sms) -> BankMessage?,
 ) {
-    private val regex = Regex(pattern, RegexOption.IGNORE_CASE)
+    private val regex = parserRegex(pattern, ignoreCase = true)
     private val groupNames: Set<String> =
-        Regex("""\(\?<([a-zA-Z][a-zA-Z0-9]*)>""").findAll(pattern).map { it.groupValues[1] }.toSet()
+        parserRegex("""\(\?<([a-zA-Z][a-zA-Z0-9]*)>""").findAll(pattern).map { it.groupValues[1] }.toSet()
 
     fun match(sms: Sms): BankMessage? {
         val m = regex.find(sms.text) ?: return null
@@ -46,8 +46,9 @@ class Fields(private val match: MatchResult, private val names: Set<String>) {
 
 /**
  * The templates for one sender family and account type, for example ICICI savings.
- * [version] goes up by one whenever a template changes, so the app can re-read old
- * messages with the newer parser (CLAUDE.md, "Parsers").
+ * [version] goes up by one whenever a template changes, or a change elsewhere, such as in
+ * [Sms.text], changes what the set reads from a message, so the app can re-read old messages
+ * with the newer parser (CLAUDE.md, "Parsers").
  */
 abstract class TemplateSet(val id: String, val bank: Bank, val version: Int) {
     abstract val templates: List<Template>
@@ -98,7 +99,7 @@ abstract class TemplateSet(val id: String, val bank: Bank, val version: Int) {
                 amountPaise = amount ?: 0,
                 direction = direction,
                 channel = channel,
-                counterparty = counterparty?.replace(Regex("\\s+"), " ")?.takeIf { it.isNotBlank() },
+                counterparty = counterparty?.replace(WHITE_SPACE, " ")?.takeIf { it.isNotBlank() },
                 vpa = vpa?.lowercase(),
                 reference = reference,
                 date = written ?: sms.receivedAt.atZone(IST).toLocalDate(),
@@ -120,15 +121,36 @@ abstract class TemplateSet(val id: String, val bank: Bank, val version: Int) {
      * A last template for messages that name no amount and use no word for money moving,
      * such as "PAN updated for your account". They cannot be transactions, so they are
      * filed as notices instead of filling the unknown queue. An advert is left alone, so the
-     * parser still files it as an advert.
+     * parser still files it as an advert. A message with an amount in any currency, or with
+     * card-payment wording such as "transaction of", is left alone too, so it reaches the
+     * unknown queue (CLAUDE.md rule 5).
      */
     protected fun serviceNotice(): Template = Template("service-notice", NO_MONEY) { _, sms ->
         if (PromotionDetector.isPromotion(sms)) null else BankMessage.Notice(NoticeType.OTHER)
     }
 
-    private companion object {
-        /** No currency amount anywhere, and none of the words banks use when money moves. */
-        const val NO_MONEY = """^(?!.*(?:Rs\.?|INR|₹)\s?\.?\d)""" +
-            """(?!.*\b(?:debited|credited|spent|withdrawn|deducted|refund|refunded|reversal|reversed|paid|transferred|sent|received in)\b).+"""
+    // A companion object holds what belongs to the class rather than to one set, like the
+    // `static` members of a JavaScript class. `protected` lets the template sets use these, and
+    // nothing else.
+    protected companion object {
+        /**
+         * Put at the start of a pattern: the message has no amount anywhere, neither in rupees
+         * (Rs, INR or ₹) nor in a foreign currency, which card alerts write as three capital
+         * letters before the number ("USD 9.99", "EUR20.00", "LKR 1500.00"), as the templates
+         * read it. `(?-i:...)` turns ignoring case off inside it, so only capitals count and
+         * "and 26th" is not an amount. Other capitals before a number, such as "SMS 9000000000",
+         * count too: such a message goes to the unknown queue, the safe side (CLAUDE.md rule 5).
+         */
+        const val NO_AMOUNT = """^(?!.*(?:Rs\.?|INR|₹)\s?\.?\d)(?!.*$ASCII_WORD_START(?-i:[A-Z]{3})[. ]?\d)"""
+
+        /**
+         * No amount, and none of the words banks use when money moves or a card is used. Each
+         * word must start and end there, in ASCII ([ASCII_WORD_START], [ASCII_WORD_END]), so the
+         * phone still finds "debited" in SBI's garbled "debitedàSBI UPI", or right after an
+         * invisible character.
+         */
+        const val NO_MONEY = NO_AMOUNT +
+            """(?!.*$ASCII_WORD_START(?:debited|credited|spent|withdrawn|deducted|refund|refunded|reversal|reversed|paid|transferred|""" +
+            """sent|received in|transaction of|txn of|charged|purchased?)$ASCII_WORD_END).+"""
     }
 }

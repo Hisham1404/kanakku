@@ -51,13 +51,13 @@
       "name": "UPI payment to a short UPI ID keeps it as the vpa",
       "sender": "VM-SBIUPI-S",
       "receivedAt": "2026-11-20T09:15:00+05:30",
-      "body": "Dear UPI user A/C X4001 debited by 99.0 on date 20Nov26 trf to mango@ybl Refno 604512398768. If not u? call 1800000000. -SBI",
+      "body": "Dear UPI user A/C X4001 debited by 99.0 on date 20Nov26 trf to mango@okexample Refno 604512398768. If not u? call 1800000000. -SBI",
       "expect": {
         "outcome": "recognised",
         "template": "upi-debit",
         "transaction": {
           "instrument": "BANK_ACCOUNT", "accountDigits": "4001", "amountPaise": 9900,
-          "direction": "DEBIT", "channel": "UPI", "counterparty": "mango@ybl", "vpa": "mango@ybl",
+          "direction": "DEBIT", "channel": "UPI", "counterparty": "mango@okexample", "vpa": "mango@okexample",
           "reference": "604512398768", "date": "2026-11-20"
         }
       }
@@ -102,6 +102,34 @@
         "transaction": {
           "instrument": "BANK_ACCOUNT", "accountDigits": "4001", "amountPaise": 4500,
           "direction": "DEBIT", "channel": "UPI", "reference": "604512398770", "date": "2026-01-02"
+        }
+      }
+    },
+    {
+      "name": "UPI payment, short wording with the @ shown as ¡",
+      "sender": "AX-SBIUPI-S",
+      "receivedAt": "2026-01-03T09:30:00+05:30",
+      "body": "Rs75.0 debited¡SBI UPI frm A/cX4001 on 03Jan26 RefNo 604512398801. If not done by u, fwd this SMS to 9000000000/Call 1800000000 or 1800000000 to block UPI",
+      "expect": {
+        "outcome": "recognised",
+        "template": "upi-debit-short",
+        "transaction": {
+          "instrument": "BANK_ACCOUNT", "accountDigits": "4001", "amountPaise": 7500,
+          "direction": "DEBIT", "channel": "UPI", "reference": "604512398801", "date": "2026-01-03"
+        }
+      }
+    },
+    {
+      "name": "UPI payment, short wording with the @ shown as !",
+      "sender": "AX-SBIUPI-S",
+      "receivedAt": "2026-01-04T21:15:00+05:30",
+      "body": "Rs310.0 debited!SBI UPI frm A/cX4001 on 04Jan26 RefNo 604512398802. If not done by u, fwd this SMS to 9000000000/Call 1800000000 or 1800000000 to block UPI",
+      "expect": {
+        "outcome": "recognised",
+        "template": "upi-debit-short",
+        "transaction": {
+          "instrument": "BANK_ACCOUNT", "accountDigits": "4001", "amountPaise": 31000,
+          "direction": "DEBIT", "channel": "UPI", "reference": "604512398802", "date": "2026-01-04"
         }
       }
     },
@@ -255,6 +283,26 @@
       }
     },
     {
+      "name": "UPI mandate for a payee whose name has for and a number keeps the real amount",
+      "sender": "VM-SBIUPI-S",
+      "body": "UPI-Mandate successfully created towards TEA FOR 2 CAFE for Rs199.00 -SBI",
+      "expect": {
+        "outcome": "recognised",
+        "template": "upi-mandate",
+        "notice": { "type": "MANDATE", "amountPaise": 19900 }
+      }
+    },
+    {
+      "name": "UPI mandate cancelled for a payee whose name has for and a number keeps the amount and the account",
+      "sender": "VM-SBIUPI-S",
+      "body": "Your UPI-Mandate is successfully cancelled towards TEA FOR 2 CAFE for 199.00 from A/c No.XXXXXX4001. UMN:0a1b2c3d4e5f60718293a4b5c6d7e8f9@okexample -SBI",
+      "expect": {
+        "outcome": "recognised",
+        "template": "upi-mandate",
+        "notice": { "type": "MANDATE", "accountDigits": "4001", "amountPaise": 19900 }
+      }
+    },
+    {
       "name": "UPI mandate created, long wording with the account",
       "sender": "VM-SBIUPI-S",
       "body": "Your UPI-Mandate for Rs.199.00 is successfully created towards NIMBUS CLOUD from A/c No: XXXXXX4001. UMN:0a1b2c3d4e5f60718293a4b5c6d7e8f9@okexample. If not you, kindly report on 1800000000. -SBI",
@@ -368,6 +416,41 @@
           "reference": "604512398779", "date": "2026-11-02", "time": "18:05:33"
         }
       }
+    },
+    {
+      "name": "debit card payment in US dollars has no rupee amount yet",
+      "sender": "VM-ATMSBI-S",
+      "body": "Dear Customer, transaction number 604512398790 for USD 20.00 by SBI Debit Card X7788 done at NIMBUSCLOUD on 21Nov26 at 19:42:10. If not done by you, forward this SMS to 9000000000/ call 1800000000/1800000000 to block card.",
+      "expect": {
+        "outcome": "recognised",
+        "template": "card-spend",
+        "transaction": {
+          "instrument": "DEBIT_CARD", "accountDigits": "7788", "amountPaise": 0,
+          "direction": "DEBIT", "channel": "CARD", "counterparty": "NIMBUSCLOUD",
+          "reference": "604512398790", "date": "2026-11-21", "time": "19:42:10",
+          "foreignCurrency": "USD", "foreignMinorUnits": 2000, "hints": ["FOREIGN_CURRENCY", "INR_AMOUNT_MISSING"]
+        }
+      }
+    },
+    {
+      "name": "debit card payment with a zero-width space between INR and the amount",
+      "sender": "AX-ATMSBI-S",
+      "body": "Dear Customer, transaction number 604512398794 for INR\u200B640.00 by SBI Debit Card X7788 done at 40011234 on 21Nov26 at 19:42:10. If not done by you, forward this SMS to 9000000000/ call 1800000000/1800000000 to block card.",
+      "expect": {
+        "outcome": "recognised",
+        "template": "card-spend",
+        "transaction": {
+          "instrument": "DEBIT_CARD", "accountDigits": "7788", "amountPaise": 64000,
+          "direction": "DEBIT", "channel": "CARD", "counterparty": "40011234",
+          "reference": "604512398794", "date": "2026-11-21", "time": "19:42:10"
+        }
+      }
+    },
+    {
+      "name": "doubled currency marker glued to the amount is not a foreign spend",
+      "sender": "AX-ATMSBI-S",
+      "body": "Dear Customer, transaction number 604512398795 for Rs.INR640.00 by SBI Debit Card X7788 done at 40011234 on 21Nov26 at 19:42:10. If not done by you, forward this SMS to 9000000000/ call 1800000000/1800000000 to block card.",
+      "expect": { "outcome": "unknown", "bank": "SBI" }
     },
     {
       "name": "cash withdrawn at an SBI ATM",
@@ -495,6 +578,21 @@
       }
     },
     {
+      "name": "cash paid in by the account holder at a place written with initials",
+      "sender": "JD-CBSSBI-S",
+      "receivedAt": "2026-11-23T11:30:00+05:30",
+      "body": "Your A/C XXXXX123456 Credited INR 1,500.00 on 23/11/26 -Deposited by Cash by SELF at M.G. ROAD. Avl Bal INR 31,620.55-SBI",
+      "expect": {
+        "outcome": "recognised",
+        "template": "cash-deposit",
+        "transaction": {
+          "instrument": "BANK_ACCOUNT", "accountDigits": "123456", "amountPaise": 150000,
+          "direction": "CREDIT", "channel": "CASH_DEPOSIT", "counterparty": "SELF",
+          "date": "2026-11-23", "balancePaise": 3162055
+        }
+      }
+    },
+    {
       "name": "cash paid in at a branch, longer wording",
       "sender": "JD-CBSSBI-S",
       "receivedAt": "2026-11-21T14:00:00+05:30",
@@ -555,6 +653,201 @@
       }
     },
     {
+      "name": "SMS alert charge, CHGS narration",
+      "sender": "JD-CBSSBI-S",
+      "receivedAt": "2026-09-30T08:00:00+05:30",
+      "body": "Your AC XXXXX123456 Debited INR 17.70 on 30/09/26 -SMS CHGS QTR SEP26. Avl Bal INR 602.85.-SBI",
+      "expect": {
+        "outcome": "recognised",
+        "template": "account-entry",
+        "transaction": {
+          "instrument": "BANK_ACCOUNT", "accountDigits": "123456", "amountPaise": 1770,
+          "direction": "DEBIT", "channel": "OTHER", "counterparty": "SMS CHGS QTR SEP26",
+          "date": "2026-09-30", "balancePaise": 60285, "hints": ["FEE"]
+        }
+      }
+    },
+    {
+      "name": "savings interest credited, INTEREST narration",
+      "sender": "JD-CBSSBI-S",
+      "receivedAt": "2026-09-30T09:00:00+05:30",
+      "body": "Your AC XXXXX123456 Credited INR 412.00 on 30/09/26 -CREDIT INTEREST. Avl Bal INR 1,014.85.-SBI",
+      "expect": {
+        "outcome": "recognised",
+        "template": "account-entry",
+        "transaction": {
+          "instrument": "BANK_ACCOUNT", "accountDigits": "123456", "amountPaise": 41200,
+          "direction": "CREDIT", "channel": "OTHER", "counterparty": "CREDIT INTEREST",
+          "date": "2026-09-30", "balancePaise": 101485, "hints": ["INTEREST"]
+        }
+      }
+    },
+    {
+      "name": "IMPS money received, MMT narration",
+      "sender": "JD-CBSSBI-S",
+      "receivedAt": "2026-11-21T18:30:00+05:30",
+      "body": "Your AC XXXXX123456 Credited INR 1,200.00 on 21/11/26 -MMT/IMPS/604512398803/RENT/ROHAN MEHRA. Avl Bal INR 1,820.55.-SBI",
+      "expect": {
+        "outcome": "recognised",
+        "template": "account-entry",
+        "transaction": {
+          "instrument": "BANK_ACCOUNT", "accountDigits": "123456", "amountPaise": 120000,
+          "direction": "CREDIT", "channel": "IMPS", "counterparty": "MMT/IMPS/604512398803/RENT/ROHAN MEHRA",
+          "date": "2026-11-21", "balancePaise": 182055
+        }
+      }
+    },
+    {
+      "name": "NACH mandate debit, NACH narration",
+      "sender": "JD-CBSSBI-S",
+      "receivedAt": "2026-11-05T07:30:00+05:30",
+      "body": "Your AC XXXXX123456 Debited INR 5,000.00 on 05/11/26 -NACH DR NIMBUS MF SIP. Avl Bal INR 3,620.55.-SBI",
+      "expect": {
+        "outcome": "recognised",
+        "template": "account-entry",
+        "transaction": {
+          "instrument": "BANK_ACCOUNT", "accountDigits": "123456", "amountPaise": 500000,
+          "direction": "DEBIT", "channel": "AUTOPAY", "counterparty": "NACH DR NIMBUS MF SIP",
+          "date": "2026-11-05", "balancePaise": 362055, "hints": ["AUTOPAY"]
+        }
+      }
+    },
+    {
+      "name": "narration that only starts with the letters ACH is not a mandate debit",
+      "sender": "JD-CBSSBI-S",
+      "receivedAt": "2026-11-21T19:00:00+05:30",
+      "body": "Your A/C XXXXX123456 Credited INR 300.00 on 21/11/26 -ACHARYA TUTORS. Avl Bal INR 920.55-SBI",
+      "expect": {
+        "outcome": "recognised",
+        "template": "account-entry",
+        "transaction": {
+          "instrument": "BANK_ACCOUNT", "accountDigits": "123456", "amountPaise": 30000,
+          "direction": "CREDIT", "channel": "OTHER", "counterparty": "ACHARYA TUTORS",
+          "date": "2026-11-21", "balancePaise": 92055
+        }
+      }
+    },
+    {
+      "name": "payout received by ACH is not a mandate debit",
+      "sender": "JD-CBSSBI-S",
+      "receivedAt": "2026-11-21T11:10:00+05:30",
+      "body": "Your AC XXXXX123456 Credited INR 850.00 on 21/11/26 -ACH CR NIMBUS PAYOUT. Avl Bal INR 1,470.55.-SBI",
+      "expect": {
+        "outcome": "recognised",
+        "template": "account-entry",
+        "transaction": {
+          "instrument": "BANK_ACCOUNT", "accountDigits": "123456", "amountPaise": 85000,
+          "direction": "CREDIT", "channel": "AUTOPAY", "counterparty": "ACH CR NIMBUS PAYOUT",
+          "date": "2026-11-21", "balancePaise": 147055
+        }
+      }
+    },
+    {
+      "name": "overdraft interest taken is not interest earned",
+      "sender": "JD-CBSSBI-S",
+      "receivedAt": "2026-11-21T07:10:00+05:30",
+      "body": "Your AC XXXXX123456 Debited INR 145.00 on 21/11/26 -INTEREST ON OD AC. Avl Bal INR 475.55.-SBI",
+      "expect": {
+        "outcome": "recognised",
+        "template": "account-entry",
+        "transaction": {
+          "instrument": "BANK_ACCOUNT", "accountDigits": "123456", "amountPaise": 14500,
+          "direction": "DEBIT", "channel": "OTHER", "counterparty": "INTEREST ON OD AC",
+          "date": "2026-11-21", "balancePaise": 47555
+        }
+      }
+    },
+    {
+      "name": "UPI payment entered at the branch, UPI narration gives the reference",
+      "sender": "JD-CBSSBI-S",
+      "receivedAt": "2026-11-21T09:30:00+05:30",
+      "body": "Your AC XXXXX123456 Debited INR 500.00 on 21/11/26 -UPI/DR/604512398765/ROHAN MEHRA/OKEX. Avl Bal INR 1,120.55.-SBI",
+      "expect": {
+        "outcome": "recognised",
+        "template": "account-entry",
+        "transaction": {
+          "instrument": "BANK_ACCOUNT", "accountDigits": "123456", "amountPaise": 50000,
+          "direction": "DEBIT", "channel": "UPI", "counterparty": "UPI/DR/604512398765/ROHAN MEHRA/OKEX",
+          "reference": "604512398765", "date": "2026-11-21", "balancePaise": 112055
+        }
+      }
+    },
+    {
+      "name": "NEFT money received, entered at the branch, NEFT narration gives the UTR",
+      "sender": "JD-CBSSBI-S",
+      "receivedAt": "2026-11-21T13:25:00+05:30",
+      "body": "Your AC XXXXX123456 Credited INR 2,500.00 on 21/11/26 -NEFT*EXMP0004512*EXMPN26325123456*ROHAN MEHRA. Avl Bal INR 3,130.55.-SBI",
+      "expect": {
+        "outcome": "recognised",
+        "template": "account-entry",
+        "transaction": {
+          "instrument": "BANK_ACCOUNT", "accountDigits": "123456", "amountPaise": 250000,
+          "direction": "CREDIT", "channel": "NEFT", "counterparty": "NEFT*EXMP0004512*EXMPN26325123456*ROHAN MEHRA",
+          "reference": "EXMPN26325123456", "date": "2026-11-21", "balancePaise": 313055
+        }
+      }
+    },
+    {
+      "name": "NEFT narration with a name where the UTR should be gives no reference",
+      "sender": "JD-CBSSBI-S",
+      "receivedAt": "2026-11-21T13:30:00+05:30",
+      "body": "Your AC XXXXX123456 Credited INR 2,500.00 on 21/11/26 -NEFT*EXMP0004512*KAVYA*. Avl Bal INR 3,130.55.-SBI",
+      "expect": {
+        "outcome": "recognised",
+        "template": "account-entry",
+        "transaction": {
+          "instrument": "BANK_ACCOUNT", "accountDigits": "123456", "amountPaise": 250000,
+          "direction": "CREDIT", "channel": "NEFT", "counterparty": "NEFT*EXMP0004512*KAVYA*",
+          "date": "2026-11-21", "balancePaise": 313055
+        }
+      }
+    },
+    {
+      "name": "NEFT narration with the UTR before the branch code gives no reference",
+      "sender": "JD-CBSSBI-S",
+      "receivedAt": "2026-11-21T13:35:00+05:30",
+      "body": "Your AC XXXXX123456 Credited INR 2,500.00 on 21/11/26 -NEFT*EXMPN26325123456*EXMP0004512*ROHAN MEHRA. Avl Bal INR 3,130.55.-SBI",
+      "expect": {
+        "outcome": "recognised",
+        "template": "account-entry",
+        "transaction": {
+          "instrument": "BANK_ACCOUNT", "accountDigits": "123456", "amountPaise": 250000,
+          "direction": "CREDIT", "channel": "NEFT", "counterparty": "NEFT*EXMPN26325123456*EXMP0004512*ROHAN MEHRA",
+          "date": "2026-11-21", "balancePaise": 313055
+        }
+      }
+    },
+    {
+      "name": "UPI narration with a letter such as à right after the reference still gives the reference",
+      "sender": "JD-CBSSBI-S",
+      "receivedAt": "2026-11-21T08:00:00+05:30",
+      "body": "Your AC XXXXX123456 Debited INR 236.00 on 21/11/26 -UPI/604512398765à/RIVERSIDE CAFE. Avl Bal INR 620.55.-SBI",
+      "expect": {
+        "outcome": "recognised",
+        "template": "account-entry",
+        "transaction": {
+          "instrument": "BANK_ACCOUNT", "accountDigits": "123456", "amountPaise": 23600,
+          "direction": "DEBIT", "channel": "UPI", "counterparty": "UPI/604512398765à/RIVERSIDE CAFE",
+          "reference": "604512398765", "date": "2026-11-21", "balancePaise": 62055
+        }
+      }
+    },
+    {
+      "name": "charge narration with a letter such as à right after AMC is still a fee",
+      "sender": "JD-CBSSBI-S",
+      "receivedAt": "2026-11-21T07:05:00+05:30",
+      "body": "Your AC XXXXX123456 Debited INR 236.00 on 21/11/26 -ATM PENDING AMCà. Avl Bal INR 620.55.-SBI",
+      "expect": {
+        "outcome": "recognised",
+        "template": "account-entry",
+        "transaction": {
+          "instrument": "BANK_ACCOUNT", "accountDigits": "123456", "amountPaise": 23600,
+          "direction": "DEBIT", "channel": "OTHER", "counterparty": "ATM PENDING AMCà",
+          "date": "2026-11-21", "balancePaise": 62055, "hints": ["FEE"]
+        }
+      }
+    },
+    {
       "name": "failed UPI payment returned, DRC narration",
       "sender": "JD-CBSSBI-S",
       "receivedAt": "2026-11-21T12:30:00+05:30",
@@ -570,7 +863,7 @@
       }
     },
     {
-      "name": "UPI credit with an ONRF narration",
+      "name": "UPI online refund, ONRF narration, is a refund, not new income",
       "sender": "JD-CBSSBI-S",
       "receivedAt": "2026-11-21T12:40:00+05:30",
       "body": "Your A/C XXXXX123456 has credit for UPI/ONRF/604512398782/123456/1 of Rs 5.00 on 21/11/26. Avl Bal Rs 625.55.-SBI",
@@ -580,7 +873,67 @@
         "transaction": {
           "instrument": "BANK_ACCOUNT", "accountDigits": "123456", "amountPaise": 500,
           "direction": "CREDIT", "channel": "UPI", "counterparty": "UPI/ONRF/604512398782/123456/1",
-          "reference": "604512398782", "date": "2026-11-21", "balancePaise": 62555
+          "reference": "604512398782", "date": "2026-11-21", "balancePaise": 62555, "hints": ["REFUND"]
+        }
+      }
+    },
+    {
+      "name": "NEFT money received, NEFT narration with the UTR",
+      "sender": "JD-CBSSBI-S",
+      "receivedAt": "2026-11-21T13:20:00+05:30",
+      "body": "Your A/C XXXXX123456 has credit for NEFT*EXMP0004512*EXMPN26325123456*ROHAN MEHRA of Rs 2,500.00 on 21/11/26. Avl Bal Rs 3,130.55.-SBI",
+      "expect": {
+        "outcome": "recognised",
+        "template": "credit-for",
+        "transaction": {
+          "instrument": "BANK_ACCOUNT", "accountDigits": "123456", "amountPaise": 250000,
+          "direction": "CREDIT", "channel": "NEFT", "counterparty": "NEFT*EXMP0004512*EXMPN26325123456*ROHAN MEHRA",
+          "reference": "EXMPN26325123456", "date": "2026-11-21", "balancePaise": 313055
+        }
+      }
+    },
+    {
+      "name": "dividend received by NACH is not a mandate debit",
+      "sender": "JD-CBSSBI-S",
+      "receivedAt": "2026-11-21T11:00:00+05:30",
+      "body": "Your A/C XXXXX123456 has credit for NACH CR NIMBUS DIVIDEND of Rs 1,250.00 on 21/11/26. Avl Bal Rs 4,380.55.-SBI",
+      "expect": {
+        "outcome": "recognised",
+        "template": "credit-for",
+        "transaction": {
+          "instrument": "BANK_ACCOUNT", "accountDigits": "123456", "amountPaise": 125000,
+          "direction": "CREDIT", "channel": "AUTOPAY", "counterparty": "NACH CR NIMBUS DIVIDEND",
+          "date": "2026-11-21", "balancePaise": 438055
+        }
+      }
+    },
+    {
+      "name": "RTGS money received, narration starting with BY",
+      "sender": "JD-CBSSBI-S",
+      "receivedAt": "2026-11-21T14:10:00+05:30",
+      "body": "Your A/C XXXXX123456 has credit for BY RTGS NIMBUS CLOUD SYSTEMS of Rs 2,50,000.00 on 21/11/26. Avl Bal Rs 2,53,130.55.-SBI",
+      "expect": {
+        "outcome": "recognised",
+        "template": "credit-for",
+        "transaction": {
+          "instrument": "BANK_ACCOUNT", "accountDigits": "123456", "amountPaise": 25000000,
+          "direction": "CREDIT", "channel": "RTGS", "counterparty": "BY RTGS NIMBUS CLOUD SYSTEMS",
+          "date": "2026-11-21", "balancePaise": 25313055
+        }
+      }
+    },
+    {
+      "name": "savings interest credited, INT.PD narration",
+      "sender": "JD-CBSSBI-S",
+      "receivedAt": "2026-09-30T09:10:00+05:30",
+      "body": "Your A/C XXXXX123456 has credit for INT.PD:01-07-26 TO 30-09-26 of Rs 412.00 on 30/09/26. Avl Bal Rs 1,032.55.-SBI",
+      "expect": {
+        "outcome": "recognised",
+        "template": "credit-for",
+        "transaction": {
+          "instrument": "BANK_ACCOUNT", "accountDigits": "123456", "amountPaise": 41200,
+          "direction": "CREDIT", "channel": "OTHER", "counterparty": "INT.PD:01-07-26 TO 30-09-26",
+          "date": "2026-09-30", "balancePaise": 103255, "hints": ["INTEREST"]
         }
       }
     },
@@ -758,6 +1111,26 @@
       }
     },
     {
+      "name": "debit card not active for online use",
+      "sender": "VM-ATMSBI-S",
+      "body": "Dear Customer, Your SBI Debit Card ending 7788 is not active for Domestic ECOM transactions. Kindly use YONO/YONOlite/INB/IVR/ATM or visit Branch to enable it.",
+      "expect": {
+        "outcome": "recognised",
+        "template": "card-service",
+        "notice": { "type": "CARD_SETTINGS", "accountDigits": "7788" }
+      }
+    },
+    {
+      "name": "debit card due for renewal",
+      "sender": "VM-SBIDGT-S",
+      "body": "Dear SBI Customer, Your SBI Debit Card ending 7788 is due for renewal. Bank will send a new card shortly. Pls update your KYC to avoid rejection. In case you do not want to renew please block the card. - SBI",
+      "expect": {
+        "outcome": "recognised",
+        "template": "card-service",
+        "notice": { "type": "CARD_SETTINGS", "accountDigits": "7788" }
+      }
+    },
+    {
       "name": "net banking password changed",
       "sender": "JM-SBIINB-S",
       "body": "Dear Customer, You have successfully changed your SBI Netbanking Login password on 21/11/2026 at 10:15 AM IST. Do not share with anyone. -SBI",
@@ -778,9 +1151,79 @@
       }
     },
     {
+      "name": "net banking username sent",
+      "sender": "JM-SBIINB-S",
+      "body": "Dear Customer, Your Username for login to State Bank Internet Banking is KavyaV21. If you have not made this request, please alert your branch. -SBI",
+      "expect": {
+        "outcome": "recognised",
+        "template": "account-service",
+        "notice": { "type": "ACCOUNT_SERVICE" }
+      }
+    },
+    {
+      "name": "net banking wrong password warning",
+      "sender": "JM-SBIINB-S",
+      "body": "Dear Customer, ALERT:You have made 3 invalid login attempts for userid KaXXXXX21 on 21/11/2026 08:15 PM IST. Login access will be locked for day after 2 more attempt -SBI",
+      "expect": {
+        "outcome": "recognised",
+        "template": "account-service",
+        "notice": { "type": "ACCOUNT_SERVICE" }
+      }
+    },
+    {
+      "name": "net banking password change rule",
+      "sender": "JM-SBIINB-S",
+      "body": "Dear Customer, For added security of your accounts, login password change after 365 days has been made mandatory for all INB users. -SBI",
+      "expect": {
+        "outcome": "recognised",
+        "template": "account-service",
+        "notice": { "type": "ACCOUNT_SERVICE" }
+      }
+    },
+    {
+      "name": "reward points user ID sent",
+      "sender": "VM-SBIRWZ-S",
+      "body": "Dear KAVYA VERMA, your SBI Rewardz UserID is kavyav21. For any queries, please call on 1800000000 / 1800000000. - State Bank of India",
+      "expect": {
+        "outcome": "recognised",
+        "template": "account-service",
+        "notice": { "type": "ACCOUNT_SERVICE" }
+      }
+    },
+    {
+      "name": "YONO app not used lately",
+      "sender": "BP-SBIBNK-S",
+      "body": "Dear Customer, Thank you for Banking with SBI. Your YONO app is not seen active. Please activate YONO by doing minimum 1 transaction in every 3 months. TEAM SBI",
+      "expect": {
+        "outcome": "recognised",
+        "template": "account-service",
+        "notice": { "type": "ACCOUNT_SERVICE" }
+      }
+    },
+    {
+      "name": "YONO app turned on for mobile banking, with a safety line that says click, is not an advert",
+      "sender": "VM-SBYONO-S",
+      "body": "Dear Customer, YONO SBI app successfully enabled for mobile banking. If not done by you please call us on 1800000000. Never share your ID or Password to anyone and never click on any link shared with you.",
+      "expect": {
+        "outcome": "recognised",
+        "template": "account-service",
+        "notice": { "type": "ACCOUNT_SERVICE" }
+      }
+    },
+    {
       "name": "feedback request after a branch visit says click",
       "sender": "JD-CBSSBI-S",
       "body": "Dear Customer, Thank you for the transaction done today at SBI 12345 branch. Please click on the given link to share your experience. https://example.in/feedback?id=1234",
+      "expect": {
+        "outcome": "recognised",
+        "template": "feedback-request",
+        "notice": { "type": "OTHER" }
+      }
+    },
+    {
+      "name": "feedback request with a letter such as à glued after SBI is still a notice",
+      "sender": "JD-CBSSBI-S",
+      "body": "Dear Customer, Thank you for the transaction done today at SBIà 12345 branch. Please click on the given link to share your experience. https://example.in/feedback?id=1234",
       "expect": {
         "outcome": "recognised",
         "template": "feedback-request",
@@ -871,6 +1314,36 @@
       "name": "money alert no template reads still goes to the unknown queue when it also says click",
       "sender": "BP-SBIBNK-S",
       "body": "Rs 1,500.00 has been paid from SBI account ending 3321 towards CITY UNIVERSITY fees. Click short.example/Mn8Op for the receipt. -SBI",
+      "expect": { "outcome": "unknown", "bank": "SBI" }
+    },
+    {
+      "name": "ATM withdrawal in a new wording, account glued to A/c and an advert line, still goes to the unknown queue",
+      "sender": "VM-ATMSBI-S",
+      "body": "Dear SBI Customer, Rs.2000 withdrawn from A/cX4001 at SBI ATM S1BW000123458 on 21Nov26. Txn No 5678. Avl Bal Rs.6120.55. If not withdrawn by you, call 1800000000. Download YONO SBI",
+      "expect": { "outcome": "unknown", "bank": "SBI" }
+    },
+    {
+      "name": "UPI payment in a new wording with the @ shown as a and an advert line still goes to the unknown queue",
+      "sender": "AX-SBIUPI-S",
+      "body": "Rs120.5 debitedàSBI UPI to MANGO MART frm A/cX4001 on 21Nov26 RefNo 604512398791. If not done by u, call 1800000000. Download YONO SBI",
+      "expect": { "outcome": "unknown", "bank": "SBI" }
+    },
+    {
+      "name": "money sent, signed off by Team UPI SBI, is not filed as a notice",
+      "sender": "VM-SBIUPI-S",
+      "body": "Dear Customer, Rs 2,000.00 has been sent from your A/c X4001 to KAVYA VERMA on 21Nov26. Not you? Call 1800000000 - Team UPI SBI",
+      "expect": { "outcome": "unknown", "bank": "SBI" }
+    },
+    {
+      "name": "card payment in euros in a new wording, with no money word, is not filed as a service notice",
+      "sender": "VM-ATMSBI-S",
+      "body": "Dear Customer, your SBI Debit Card X7788 was used for EUR 15.00 at NIMBUSCLOUD on 21Nov26. If not done by you, call 1800000000. -SBI",
+      "expect": { "outcome": "unknown", "bank": "SBI" }
+    },
+    {
+      "name": "card payment in Sri Lankan rupees in a new wording, with no money word, is not filed as a service notice",
+      "sender": "VM-ATMSBI-S",
+      "body": "Dear Customer, your SBI Debit Card X7788 was used for LKR 1500.00 at NIMBUSCLOUD on 21Nov26. If not done by you, call 1800000000. -SBI",
       "expect": { "outcome": "unknown", "bank": "SBI" }
     }
   ]

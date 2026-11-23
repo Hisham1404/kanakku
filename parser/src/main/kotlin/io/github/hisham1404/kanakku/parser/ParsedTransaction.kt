@@ -39,8 +39,9 @@ enum class TxnHint {
     /** Bank charges, fees, GST on fees, late payment charges */
     FEE,
     /**
-     * The other side is a bank account number, not a name ("Acct XXX778 credited"). It may be
-     * one of your own accounts; the ledger checks the digits against your accounts.
+     * The other side is an account or card number, not a name: "Acct XXX778 credited", or the
+     * card's mask "xx4001" when money moves from a credit card into the account. It may be one
+     * of your own accounts or cards; the ledger checks the digits against them.
      */
     COUNTERPARTY_IS_ACCOUNT,
     /** Spent in a foreign currency */

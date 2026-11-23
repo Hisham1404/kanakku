@@ -27,6 +27,24 @@
       "expect": { "outcome": "unknown" }
     },
     {
+      "name": "alert from a bank Kanakku has no templates for, with the account glued to A/c, goes to the unknown queue",
+      "sender": "AX-HILLBK-S",
+      "body": "Dear Customer, Rs.2000 withdrawn at HILL ATM HB000123 from A/cX4001 on 21Nov26 Transaction Number 1234. Avl Bal Rs.6120.55. If not withdrawn by you, call 1800000000. Download the Hill Bank app",
+      "expect": { "outcome": "unknown" }
+    },
+    {
+      "name": "UPI confirmation from a payment app's bank, with no account, goes to the unknown queue: it may be the only record of the payment",
+      "sender": "VM-MNGPAY-S",
+      "body": "You have sent Rs.250.00 to KAVYA VERMA using Mango Pay app. UPI Reference: 604512398792",
+      "expect": { "outcome": "unknown" }
+    },
+    {
+      "name": "refund note with a 12-digit reference but no UPI and no account is not financial",
+      "sender": "VM-TRIPAP-S",
+      "body": "Refund of Rs.1,250.00 for booking TRP1234 has been credited to your source account. Ref No 604512398793",
+      "expect": { "outcome": "notFinancial" }
+    },
+    {
       "name": "a person's message about money is not a bank alert",
       "sender": "+919000000000",
       "body": "Sent you Rs 500 for dinner. Check your a/c XX1234.",

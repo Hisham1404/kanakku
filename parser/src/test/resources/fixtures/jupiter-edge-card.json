@@ -48,6 +48,21 @@
       }
     },
     {
+      "name": "card bill paid, with a zero-width space between Rs and the amount",
+      "sender": "VM-JTEDGE-S",
+      "receivedAt": "2026-11-18T10:30:00+05:30",
+      "body": "Your payment of Rs\u200B640.75 for your Edge CSB Bank RuPay Credit Card was successful. Thanks for using the Jupiter app.",
+      "expect": {
+        "outcome": "recognised",
+        "template": "bill-payment",
+        "transaction": {
+          "instrument": "CREDIT_CARD", "amountPaise": 64075,
+          "direction": "CREDIT", "channel": "OTHER",
+          "date": "2026-11-18", "dateSource": "RECEIVED_TIME", "hints": ["CARD_BILL_PAYMENT"]
+        }
+      }
+    },
+    {
       "name": "monthly bill generated",
       "sender": "VM-JTEDGE-S",
       "body": "Your Edge CSB Bank RuPay Credit Card bill for Rs.8.50 has been generated. Tap here to track your spends and pay instantly: short.example/Ab1Cd2 Thanks for using the Jupiter app.",

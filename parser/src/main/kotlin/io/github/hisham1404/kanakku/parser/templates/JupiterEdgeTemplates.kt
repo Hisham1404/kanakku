@@ -24,7 +24,7 @@ import io.github.hisham1404.kanakku.parser.TxnHint
  * opened through Jupiter, and its debit card. Kanakku does not track that account, so money
  * arriving there becomes a [NoticeType.UNTRACKED_ACCOUNT] notice, never a transaction.
  */
-object JupiterEdgeCardTemplates : TemplateSet(id = "jupiter-edge-card", bank = Bank.JUPITER_EDGE, version = 1) {
+object JupiterEdgeCardTemplates : TemplateSet(id = "jupiter-edge-card", bank = Bank.JUPITER_EDGE, version = 2) {
 
     override val templates = listOf(
         // Rs.249.00 debited to your Edge CSB Bank RuPay Credit Card ending 4001 on 11/21/26, 7:42 PM - (UPI Ref no.604512398765). To dispute, call 1800000000. Thanks for using the Jupiter App.
@@ -85,7 +85,7 @@ object JupiterEdgeCardTemplates : TemplateSet(id = "jupiter-edge-card", bank = B
         // We've upgraded you to a Jupiter physical debit card! That means you can shop at stores and withdraw money from ATMs. ...
         Template(
             "debit-card-settings",
-            """(?:activated domestic \w+ usage on your Jupiter Debit Card|Federal Bank Debit Card on the Jupiter app has been frozen|Your debit card has been blocked|upgraded you to a Jupiter physical debit card)""",
+            """(?:activated domestic [A-Za-z]+ usage on your Jupiter Debit Card|Federal Bank Debit Card on the Jupiter app has been frozen|Your debit card has been blocked|upgraded you to a Jupiter physical debit card)""",
         ) { _, _ -> BankMessage.Notice(NoticeType.CARD_SETTINGS) },
 
         // Your Aadhaar number XXXX XXXX 1234 was used successfully to carry out authentication using OTP on 2026-11-20 at 10:15:30.570214683 for Credit Card by CSB Bank. ...

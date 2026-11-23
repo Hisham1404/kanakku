@@ -20,7 +20,7 @@ object Amounts {
     /** The largest amount Kanakku accepts, ₹1,000 crore, to catch misreads such as a phone number. */
     private const val MAX_RUPEES = 10_000_000_000L
 
-    private val SHAPE = Regex("""\d*(?:\.\d{1,2})?""")
+    private val SHAPE = parserRegex("""\d*(?:\.\d{1,2})?""")
 
     /**
      * "1,25,000.50" -> 12500050, "99.9" -> 9990, ".99" -> 99, "9,999" -> 999900.

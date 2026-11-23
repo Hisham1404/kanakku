@@ -5,7 +5,7 @@
     {
       "name": "UPI payment to a UPI ID, amount with paise, no account named",
       "sender": "VM-FEDBNK-S",
-      "body": "Rs 412.50 debited via UPI on 14-05-2024 18:22:41 to VPA rohan.m@okicici.Ref No 413512398765.Small txns?Use UPI Lite!-Federal Bank",
+      "body": "Rs 412.50 debited via UPI on 14-05-2024 18:22:41 to VPA rohan.m@okexample.Ref No 413512398765.Small txns?Use UPI Lite!-Federal Bank",
       "expect": {
         "outcome": "recognised",
         "template": "upi-debit",
@@ -15,7 +15,7 @@
     {
       "name": "UPI payment written 'from your A/c', amount with a thousands comma",
       "sender": "AX-FEDBNK-S",
-      "body": "Rs 1,250.00 debited from your A/c via UPI on 02-09-2023 09:41:07 to VPA mangomart@ybl.Ref No 324512398766.Small txns?Use UPI Lite!-Federal Bank",
+      "body": "Rs 1,250.00 debited from your A/c via UPI on 02-09-2023 09:41:07 to VPA mangomart@okexample.Ref No 324512398766.Small txns?Use UPI Lite!-Federal Bank",
       "expect": {
         "outcome": "recognised",
         "template": "upi-debit",
@@ -25,7 +25,7 @@
     {
       "name": "UPI payment written 'using UPI ... and VPA ... credited'",
       "sender": "VM-FEDBNK-S",
-      "body": "Rs 2500.00 debited from your A/c using UPI on 14-05-2024 18:22:41 and VPA tanvi.n@oksbi credited (UPI Ref No 413512398767)-Federal Bank",
+      "body": "Rs 2500.00 debited from your A/c using UPI on 14-05-2024 18:22:41 and VPA tanvi.n@okexample credited (UPI Ref No 413512398767)-Federal Bank",
       "expect": {
         "outcome": "recognised",
         "template": "upi-debit-using",
@@ -35,7 +35,7 @@
     {
       "name": "UPI payment written 'using UPI ... to VPA ... -', amount without paise",
       "sender": "JD-FEDBNK",
-      "body": "Rs 640 debited from your A/c using UPI on 21-03-2025 13:05:44 to VPA riversidecafe@ybl - (UPI Ref No 508012398768)-Federal Bank",
+      "body": "Rs 640 debited from your A/c using UPI on 21-03-2025 13:05:44 to VPA riversidecafe@okexample - (UPI Ref No 508012398768)-Federal Bank",
       "expect": {
         "outcome": "recognised",
         "template": "upi-debit-using",
@@ -95,7 +95,7 @@
     {
       "name": "autopay mandate ran, so money left the account",
       "sender": "VM-FEDBNK-S",
-      "body": "Dear Customer, Your mandate with ref no- 9f8e7d6c5b4a39281706f5e4d3c2b1a0@okaxis registered against CloudBox for Rs 130.00 successfully executed on 01-04-2024 10:00:05. TXN Ref No -409212398772- Federal Bank",
+      "body": "Dear Customer, Your mandate with ref no- 9f8e7d6c5b4a39281706f5e4d3c2b1a0@okexample registered against CloudBox for Rs 130.00 successfully executed on 01-04-2024 10:00:05. TXN Ref No -409212398772- Federal Bank",
       "expect": {
         "outcome": "recognised",
         "template": "mandate-executed",
@@ -105,7 +105,7 @@
     {
       "name": "autopay mandate set up, the amount is the most each payment may take",
       "sender": "VM-FEDBNK-S",
-      "body": "Dear Customer, You have successfully created a mandate on CloudBox for a ASPRESENTED frequency starting from 01-03-2024 for a maximum amount of Rs 1500.00 Mandate Ref No- 9f8e7d6c5b4a39281706f5e4d3c2b1a0@okaxis - Federal Bank",
+      "body": "Dear Customer, You have successfully created a mandate on CloudBox for a ASPRESENTED frequency starting from 01-03-2024 for a maximum amount of Rs 1500.00 Mandate Ref No- 9f8e7d6c5b4a39281706f5e4d3c2b1a0@okexample - Federal Bank",
       "expect": {
         "outcome": "recognised",
         "template": "mandate-created",
@@ -136,6 +136,16 @@
       "name": "debit card ready for use, a notice even though it says enjoy",
       "sender": "AX-FEDBNK-S",
       "body": "Hi, your debit card xx4417 is now ready for use. Enjoy reward points on every non-ATM transaction -Federal Bank",
+      "expect": {
+        "outcome": "recognised",
+        "template": "debit-card-settings",
+        "notice": { "type": "CARD_SETTINGS", "accountDigits": "4417" }
+      }
+    },
+    {
+      "name": "debit card turned off with a letter such as à glued on is still a notice",
+      "sender": "VM-FEDBNK-S",
+      "body": "Your debit card xx4417 is turned OFFà. Enable it anytime using FedMobile/FedNet and enjoy unlimited transactions and reward points -Federal Bank",
       "expect": {
         "outcome": "recognised",
         "template": "debit-card-settings",
@@ -227,7 +237,7 @@
     {
       "name": "money alert in a new wording goes to the unknown queue, even with an advert word and no account",
       "sender": "VM-FEDBNK-S",
-      "body": "Rs 85.00 debited via UPI Lite on 03-06-2024 08:15:02 to VPA tanvi.n@oksbi. Enjoy faster payments!-Federal Bank",
+      "body": "Rs 85.00 debited via UPI Lite on 03-06-2024 08:15:02 to VPA tanvi.n@okexample. Enjoy faster payments!-Federal Bank",
       "expect": { "outcome": "unknown", "bank": "FEDERAL" }
     }
   ]

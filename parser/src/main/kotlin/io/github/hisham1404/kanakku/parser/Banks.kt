@@ -25,9 +25,9 @@ enum class Bank(val displayName: String) {
  * whole string.
  */
 object SenderIds {
-    private val WITH_PREFIX = Regex("""^[A-Z]{2}-?([A-Z0-9]{6})(?:-([A-Z]))?$""")
-    private val BARE = Regex("""^([A-Z0-9]{6})(?:-([A-Z]))?$""")
-    private val PHONE = Regex("""^\+?\d{10,13}$""")
+    private val WITH_PREFIX = parserRegex("""^[A-Z]{2}-?([A-Z0-9]{6})(?:-([A-Z]))?$""")
+    private val BARE = parserRegex("""^([A-Z0-9]{6})(?:-([A-Z]))?$""")
+    private val PHONE = parserRegex("""^\+?\d{10,13}$""")
 
     /**
      * The headers each bank sends from. Checked against the real inbox in November 2026.

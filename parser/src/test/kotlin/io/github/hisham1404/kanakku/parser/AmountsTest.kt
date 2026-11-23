@@ -42,7 +42,7 @@ class AmountsTest {
 
     @Test
     fun `the number pattern stops before a full stop that ends a sentence`() {
-        val match = Regex(Amounts.NUMBER).find("Bal Rs. 9,999.99.To dispute call")
+        val match = parserRegex(Amounts.NUMBER).find("Bal Rs. 9,999.99.To dispute call")
         assertEquals("9,999.99", match?.value)
     }
 }

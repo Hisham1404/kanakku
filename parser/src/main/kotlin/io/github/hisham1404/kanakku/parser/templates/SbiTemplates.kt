@@ -1,5 +1,7 @@
 package io.github.hisham1404.kanakku.parser.templates
 
+import io.github.hisham1404.kanakku.parser.ASCII_WORD_END
+import io.github.hisham1404.kanakku.parser.ASCII_WORD_START
 import io.github.hisham1404.kanakku.parser.Bank
 import io.github.hisham1404.kanakku.parser.BankMessage
 import io.github.hisham1404.kanakku.parser.Channel
@@ -11,6 +13,7 @@ import io.github.hisham1404.kanakku.parser.SmsDates
 import io.github.hisham1404.kanakku.parser.Template
 import io.github.hisham1404.kanakku.parser.TemplateSet
 import io.github.hisham1404.kanakku.parser.TxnHint
+import io.github.hisham1404.kanakku.parser.parserRegex
 
 // The example above each template is made up, in the shape of a real SBI message.
 // Names, amounts, references and phone numbers in them are invented. Real messages live
@@ -21,17 +24,44 @@ import io.github.hisham1404.kanakku.parser.TxnHint
  * headers (SBIUPI for UPI, CBSSBI for branch and cash entries, ATMSBI for the card and
  * ATMs, SBIINB and SBIPSG for transfers in), and all of them land in this one set.
  */
-object SbiTemplates : TemplateSet(id = "sbi", bank = Bank.SBI, version = 1) {
+object SbiTemplates : TemplateSet(id = "sbi", bank = Bank.SBI, version = 2) {
     /** SBI's newest UPI alert cuts the payee name to this many characters. */
     private const val PAYEE_CUT = 16
 
-    private val UPI_ID = Regex(P.vpa(), RegexOption.IGNORE_CASE)
+    private val UPI_ID = parserRegex(P.vpa(), ignoreCase = true)
 
-    /** The UPI reference inside a branch narration: "UPI/DRC/604512398765/..." or "UPI/604512398765/REVERSAL". */
-    private val NOTE_UPI_REF = Regex("""^UPI/(?:[A-Z]+/)?(\d{12})\b""", RegexOption.IGNORE_CASE)
+    /**
+     * The UPI reference inside a branch narration: "UPI/DRC/604512398765/..." or "UPI/604512398765/REVERSAL".
+     * It ends with [ASCII_WORD_END], not \b: on the phone a letter such as "à" right after the
+     * reference would carry the word on (see parserRegex).
+     */
+    private val NOTE_UPI_REF = parserRegex("""^UPI/(?:[A-Z]+/)?(\d{12})$ASCII_WORD_END""", ignoreCase = true)
 
-    /** Words in a narration that mean a bank charge. AMC is the annual maintenance charge. */
-    private val FEE_WORDS = Regex("""\b(?:AMC|CHRGS?|CHARGES?|FEES?|GST)\b""", RegexOption.IGNORE_CASE)
+    /**
+     * The UTR inside an NEFT narration, which reads NEFT*branch code (IFSC)*UTR*payer:
+     * "NEFT*EXMP0004512*EXMPN26325123456*ROHAN MEHRA". The "*" after it shows the UTR is whole.
+     * The branch code must have the IFSC shape (four letters, a 0, six letters or digits) and the
+     * UTR 12 to 22 letters or digits with at least one digit, so a narration with a name where the
+     * UTR should be, or with the two swapped, gives no reference. No real SBI NEFT narration has
+     * been seen yet, so those lengths are a guess. `(?=...)` is a lookahead: it checks for a digit
+     * ahead without taking it into the match.
+     */
+    private val NOTE_NEFT_UTR =
+        parserRegex("""^NEFT\*[A-Z]{4}0[A-Z0-9]{6}\*(?=[A-Z0-9]*\d)([A-Z0-9]{12,22})\*""", ignoreCase = true)
+
+    /**
+     * The payment code a narration starts with: NEFT in "NEFT*EXMP0004512*...", NACH in "NACH DR
+     * NIMBUS MF SIP". MMT (mobile money transfer) is read as IMPS, as in the ICICI set; no real SBI
+     * narration with it has been seen yet. A letter may not follow the code, so a payee such as
+     * "ACHARYA TUTORS" has none.
+     */
+    private val NOTE_CODE = parserRegex("""^(?:NEFT|IMPS|MMT|RTGS|ACH|NACH|ECS)(?![A-Z])""", ignoreCase = true)
+
+    /**
+     * Words in a narration that mean a bank charge. AMC is the annual maintenance charge; CHGS and CHRGS mean charges.
+     * Each word starts and ends in ASCII, as in [NOTE_UPI_REF].
+     */
+    private val FEE_WORDS = parserRegex("""$ASCII_WORD_START(?:AMC|CHGS?|CHRGS?|CHARGES?|FEES?|GST)$ASCII_WORD_END""", ignoreCase = true)
 
     override val templates = listOf(
         // Dear UPI user A/C X4001 debited by 250.0 on date 21Nov26 trf to RIVERSIDE CAFE Refno 604512398765. If not u? call 1800000000. -SBI
@@ -46,9 +76,10 @@ object SbiTemplates : TemplateSet(id = "sbi", bank = Bank.SBI, version = 1) {
 
         // Rs120.5 debited@SBI UPI frm A/cX4001 on 21Nov26 RefNo 604512398766. If not done by u, fwd this SMS to 9000000000/Call 1800000000 or 1800000000 to block UPI
         // Phones show the "@" in different ways: "debited!SBI UPI", "debited¡SBI UPI", "debitedàSBI UPI".
+        // [^A-Za-z0-9] takes all of them. \W would not: on the phone "à" counts as a letter (see parserRegex).
         Template(
             "upi-debit-short",
-            """${P.money()} debited\W{0,2}SBI UPI frm A/c ?${P.masked()} on ${P.date()} RefNo (?<ref>\d+)""",
+            """${P.money()} debited[^A-Za-z0-9]{0,2}SBI UPI frm A/c ?${P.masked()} on ${P.date()} RefNo (?<ref>\d+)""",
         ) { f, sms -> transaction(f, sms, Instrument.BANK_ACCOUNT, Direction.DEBIT, Channel.UPI) },
 
         // Dear SBI User, your A/c X4001-debited by Rs450.0 on 14Apr26 transfer to MANGO MART Ref No 604512398767. If not done by u, fwd this SMS to 9000000000/Call 1800000000 or 1800000000 to block UPI -SBI
@@ -98,9 +129,12 @@ object SbiTemplates : TemplateSet(id = "sbi", bank = Bank.SBI, version = 1) {
         // UPI-Mandate successfully Revoked by NIMBUS CLOUD for Rs199.00 -SBI
         // Dear Customer, You have received a UPI-Mandate collect request from NIMBUS CLOUD for Rs.1999.00. Login into Mango Pay application to authorize. -SBI
         // Anchored on the status words, so a future mandate debit that mentions "UPI-Mandate" is not filed as a notice.
+        // The amount must end its clause, before " from A/c", "-SBI", ". " or the end of the SMS, so a
+        // payee named like "TEA FOR 2 CAFE" cannot lend its number to the amount. (?=...) is a lookahead:
+        // it checks what comes next without taking it into the match.
         Template(
             "upi-mandate",
-            """UPI-Mandate (?:(?:is )?successfully (?:created|cancelled|revoked) (?:towards|by)|collect request from) .+? for (?:Rs\.? ?)?${P.bare()}(?: from A/c No[.:]? ?${P.masked()})?""",
+            """UPI-Mandate (?:(?:is )?successfully (?:created|cancelled|revoked) (?:towards|by)|collect request from) .+? for (?:Rs\.? ?)?${P.bare()}(?= from A/c|\.? ?-SBI|\. |$)(?: from A/c No[.:]? ?${P.masked()})?""",
         ) { f, _ -> notice(f, NoticeType.MANDATE) },
 
         // Your UPI-Mandate for Rs.199.00 is successfully created towards NIMBUS CLOUD from A/c No: XXXXXX4001. UMN:0a1b2c3d4e5f60718293a4b5c6d7e8f9@okexample. If not you, kindly report on 1800000000. -SBI
@@ -115,7 +149,7 @@ object SbiTemplates : TemplateSet(id = "sbi", bank = Bank.SBI, version = 1) {
         // pattern only looks in it for the word SALARY, which marks a salary credit.
         Template(
             "neft-credit",
-            """${P.money()} credited to your A/c No ${P.masked()} on ${P.date()} through NEFT with UTR (?<ref>\w+) by (?<party>.+?), INFO:(?:.*?(?<salary>SALARY))?""",
+            """${P.money()} credited to your A/c No ${P.masked()} on ${P.date()} through NEFT with UTR (?<ref>[A-Za-z0-9]+) by (?<party>.+?), INFO:(?:.*?(?<salary>SALARY))?""",
         ) { f, sms ->
             val hints = if (f["salary"] != null) setOf(TxnHint.SALARY) else emptySet<TxnHint>()
             transaction(f, sms, Instrument.BANK_ACCOUNT, Direction.CREDIT, Channel.NEFT, hints)
@@ -130,10 +164,14 @@ object SbiTemplates : TemplateSet(id = "sbi", bank = Bank.SBI, version = 1) {
 
         // Dear Customer, transaction number 604512398778 for Rs.640.00 by SBI Debit Card X7788 done at 40011234 on 21Nov26 at 19:42:10. Your updated available balance is Rs.15230.50. If not done by you, forward this SMS to 9000000000/ call 1800000000/1800000000 to block card.
         // Dear customer, transaction number 604512398779 for Rs1150.00 by SBI Debit Card X7788 at HB123456 on 02Nov26 at 18:05:33. If not done forward this SMS to 9000000000 or call 1800000000/1800000000 to block card
-        // SBI writes the merchant as its card terminal ID, which is kept as written.
+        // Dear Customer, transaction number 604512398790 for USD 20.00 by SBI Debit Card X7788 done at NIMBUSCLOUD on 21Nov26 at 19:42:10. If not done by you, ...
+        // SBI writes the merchant as its card terminal ID, which is kept as written. A payment in a
+        // foreign currency (any three-letter code but INR) gives no rupee amount, so the transaction
+        // waits in review until the statement shows what was charged. INR glued to the amount after
+        // a stray "Rs.", as in "Rs.INR640.00", is neither, so that message goes to the unknown queue.
         Template(
             "card-spend",
-            """transaction number (?<ref>\d+) for ${P.money()} by SBI Debit Card ${P.masked()} (?:done )?at (?<party>.+?) on ${P.date()} at ${P.time()}(?:\. Your updated available balance is ${P.money("balance")})?""",
+            """transaction number (?<ref>\d+) for (?:${P.money()}|(?:Rs\.? ?)?(?<fcur>(?!INR)[A-Z]{3}) ?${P.bare("famount")}) by SBI Debit Card ${P.masked()} (?:done )?at (?<party>.+?) on ${P.date()} at ${P.time()}(?:\. Your updated available balance is ${P.money("balance")})?""",
         ) { f, sms -> transaction(f, sms, Instrument.DEBIT_CARD, Direction.DEBIT, Channel.CARD) },
 
         // Dear SBI Customer, Rs.2000 withdrawn at SBI ATM S1BW000123456 from A/cX4001 on 21Nov26 Transaction Number 1234. Available Balance Rs.8120.55. If not withdrawn by you, forward this SMS to 9000000000 / call 1800000000 or 1800000000 to block your card. Call 1800000000 if cash not received.
@@ -171,10 +209,11 @@ object SbiTemplates : TemplateSet(id = "sbi", bank = Bank.SBI, version = 1) {
 
         // Your A/C XXXXX123456 Credited INR 2,000.00 on 21/11/26 -Deposited by Cash by SELF. Avl Bal INR 27,120.55-SBI
         // Your A/C XXXXX123456 Credited INR 3,000.00 on 22/11/26 -Deposited by Cash by ROHAN at RIVERSIDE. Avl Bal INR 30,120.55-SBI
-        // The depositor is the counterparty; a place after "at" is left out.
+        // Your A/C XXXXX123456 Credited INR 1,500.00 on 23/11/26 -Deposited by Cash by SELF at M.G. ROAD. Avl Bal INR 31,620.55-SBI
+        // The depositor is the counterparty; a place after "at" is left out, even one with dots in it.
         Template(
             "cash-deposit",
-            """Your A/?C ${P.masked()} Credited ${P.money()} on ${P.date()} ?-Deposited by Cash by (?<party>.+?)(?: at [^.]+)?\.? Avl Bal ${P.money("balance")}""",
+            """Your A/?C ${P.masked()} Credited ${P.money()} on ${P.date()} ?-Deposited by Cash by (?<party>.+?)(?: at .+?)?\.? Avl Bal ${P.money("balance")}""",
         ) { f, sms -> transaction(f, sms, Instrument.BANK_ACCOUNT, Direction.CREDIT, Channel.CASH_DEPOSIT) },
 
         // Dear Customer, Cash Rs. 25,000.00 deposit in your A/c XXXXX123456 by SELF on 21/11/26 at RIVERSIDE TOWN. Avl Bal Rs 50,120.55 - SBI.
@@ -191,29 +230,35 @@ object SbiTemplates : TemplateSet(id = "sbi", bank = Bank.SBI, version = 1) {
 
         // Your AC XXXXX123456 Credited INR 500.00 on 22/11/26 -REVERSE ATM WDL. Avl Bal INR 1,120.55.-SBI
         // Your AC XXXXX123456 Debited INR 236.00 on 21/11/26 -ATM PENDING AMC. Avl Bal INR 620.55.-SBI
+        // Your AC XXXXX123456 Debited INR 5,000.00 on 05/11/26 -NACH DR NIMBUS MF SIP. Avl Bal INR 3,620.55.-SBI
         // Any other branch entry with a narration after "-". The narration is kept as the
-        // counterparty, the way ICICI's Info code is, and decides the channel and hints.
+        // counterparty, the way ICICI's Info code is, and decides the channel, hints and reference.
         Template(
             "account-entry",
             """Your A/?C ${P.masked()} (?<dir>Credited|Debited) ${P.money()} on ${P.date()} ?-(?<party>.+?)\.? Avl Bal ${P.money("balance")}""",
         ) { f, sms ->
             val note = f["party"]
-            transaction(f, sms, Instrument.BANK_ACCOUNT, direction(f), channelFromNote(note), hintsFromNote(note))
+            val dir = direction(f)
+            transaction(
+                f, sms, Instrument.BANK_ACCOUNT, dir, channelFromNote(note), hintsFromNote(note, dir),
+                reference = referenceFromNote(note),
+            )
         },
 
         // Your A/C XXXXX123456 has credit for UPI/DRC/604512398781/40011234/ of Rs 49.00 on 21/11/26. Avl Bal Rs 620.55.-SBI
         // Your A/C XXXXX123456 has credit for BY SALARY of Rs 85,000.00 on 30/09/26. Avl Bal Rs 85,620.55.-SBI
+        // Your A/C XXXXX123456 has credit for NEFT*EXMP0004512*EXMPN26325123456*ROHAN MEHRA of Rs 2,500.00 on 21/11/26. Avl Bal Rs 3,130.55.-SBI
         // The narration is kept as the counterparty, without a trailing "/". A UPI narration carries
-        // the UPI reference. DRC is UPI's "debit reversal confirmation": a failed payment coming back.
+        // the UPI reference, and an NEFT one the UTR. DRC is UPI's "debit reversal confirmation": a
+        // failed payment coming back. ONRF is UPI's online refund: a merchant giving money back.
         Template(
             "credit-for",
             """Your A/?C ${P.masked()} has credit for (?<party>.+?)/? of ${P.money()} on ${P.date()}\.? Avl Bal ${P.money("balance")}""",
         ) { f, sms ->
             val note = f["party"]
-            val upiRef = note?.let { NOTE_UPI_REF.find(it)?.groupValues?.get(1) }
             transaction(
-                f, sms, Instrument.BANK_ACCOUNT, Direction.CREDIT, channelFromNote(note), hintsFromNote(note),
-                reference = upiRef,
+                f, sms, Instrument.BANK_ACCOUNT, Direction.CREDIT, channelFromNote(note), hintsFromNote(note, Direction.CREDIT),
+                reference = referenceFromNote(note),
             )
         },
 
@@ -222,7 +267,7 @@ object SbiTemplates : TemplateSet(id = "sbi", bank = Bank.SBI, version = 1) {
         // Dear Customer, Your A/C XXXXX123456 has a credit by Transfer of Rs 1,500.00 on 21/11/26 by Bank. Avl Bal Rs 6,120.55.-SBI
         Template(
             "debit-or-credit-by",
-            """Your A/?C ${P.masked()} has a (?<dir>debit|credit) by (?<how>\w+) of ${P.money()} on ${P.date()}(?: by (?<party>.+?))?\.? Avl Bal ${P.money("balance")}""",
+            """Your A/?C ${P.masked()} has a (?<dir>debit|credit) by (?<how>[A-Za-z]+) of ${P.money()} on ${P.date()}(?: by (?<party>.+?))?\.? Avl Bal ${P.money("balance")}""",
         ) { f, sms ->
             val channel = if (f["how"].equals("cheque", ignoreCase = true)) Channel.CHEQUE else Channel.OTHER
             transaction(f, sms, Instrument.BANK_ACCOUNT, direction(f), channel)
@@ -268,24 +313,29 @@ object SbiTemplates : TemplateSet(id = "sbi", bank = Bank.SBI, version = 1) {
 
         // Dear Customer, You have successfully changed your SBI Netbanking Login password on 21/11/2026 at 10:15 AM IST. Do not share with anyone. -SBI
         // Alert!!-Dear Customer, you have permitted Nimbus Finserv to collect your SBI account details. If not, please visit Nimbus Finserv Website / App and revoke the consent. -SBI
+        // Dear Customer, YONO SBI app successfully enabled for mobile banking. If not done by you please call us on 1800000000. Never share your ID or Password to anyone and never click on any link shared with you.
+        // The last one says "click", an advert word, which would otherwise file it as an advert.
         Template(
             "account-service",
-            """Username for login|changed your SBI Netbanking Login password|invalid login attempts|login password change after|to collect your SBI account details|SBI Rewardz UserID|YONO app is not seen active""",
+            """Username for login|changed your SBI Netbanking Login password|invalid login attempts|login password change after|to collect your SBI account details|SBI Rewardz UserID|YONO app is not seen active|app successfully enabled for mobile banking""",
         ) { _, _ -> BankMessage.Notice(NoticeType.ACCOUNT_SERVICE) },
 
         // Dear Customer, Thank you for the transaction done today at SBI 12345 branch. Please click on the given link to share your experience. https://example.in/feedback?id=1234
-        // Some say "click", an advert word, which would otherwise file them as adverts.
+        // Some say "click", an advert word, which would otherwise file them as adverts. "SBI" ends
+        // with ASCII_WORD_END, not \b: on the phone a letter such as "à" glued after it would carry
+        // the word on (see parserRegex).
         Template(
             "feedback-request",
-            """Thank you for (?:the )?(?:transaction|txn) done today at SBI\b.*?share your experience""",
+            """Thank you for (?:the )?(?:transaction|txn) done today at SBI$ASCII_WORD_END.*?share your experience""",
         ) { _, _ -> BankMessage.Notice(NoticeType.OTHER) },
 
         // Dear Customer, You never need your UPI PIN to receive money. Money is deducted from your account only when you enter your UPI PIN - Team UPI SBI
         // Safety tips and announcements that use a money word ("deducted", "sent") in passing, which
-        // keeps them out of service-notice.
+        // keeps them out of service-notice. Only the sign-off marks them, so a message with an amount
+        // (NO_AMOUNT) is left to go on: it may report money that moved.
         Template(
             "bank-notice",
-            """(?:- ?Team UPI SBI|- SBI Infosec Team)$|YONO Net Banking is upgrading""",
+            """$NO_AMOUNT.*?(?:(?:- ?Team UPI SBI|- SBI Infosec Team)$|YONO Net Banking is upgrading)""",
         ) { _, _ -> BankMessage.Notice(NoticeType.OTHER) },
 
         // Dear Customer,you have done 3 out of 5/3 free transactions at Non-SBI ATMs in Metro/Non-Metro centers this month.Charges applicable beyond free transactions.
@@ -300,23 +350,53 @@ object SbiTemplates : TemplateSet(id = "sbi", bank = Bank.SBI, version = 1) {
     private fun direction(f: Fields): Direction =
         if (f["dir"]?.startsWith("debit", ignoreCase = true) == true) Direction.DEBIT else Direction.CREDIT
 
-    /** How the money moved, from a branch narration such as "UPI/DRC/..." or "REVERSE ATM WDL". */
+    /** A branch narration without SBI's "BY " in front, so "BY RTGS NIMBUS CLOUD" reads like "RTGS NIMBUS CLOUD". */
+    private fun narration(note: String?): String? =
+        if (note != null && note.startsWith("BY ", ignoreCase = true)) note.substring(3) else note
+
+    /**
+     * How the money moved, from a branch narration such as "UPI/DRC/...", "NEFT*...", "MMT/IMPS/...",
+     * "BY RTGS ...", "NACH DR ..." or "REVERSE ATM WDL". ACH, NACH and ECS are the systems that
+     * mandates use, so they give AUTOPAY whichever way the money went. Money can arrive through
+     * them too, such as a dividend; [hintsFromNote] tells the two apart.
+     */
     private fun channelFromNote(note: String?): Channel {
-        val text = note?.uppercase() ?: return Channel.OTHER
+        val text = narration(note)?.uppercase() ?: return Channel.OTHER
+        val code = NOTE_CODE.find(text)?.value
         return when {
             text.startsWith("UPI/") -> Channel.UPI
+            code == "NEFT" -> Channel.NEFT
+            code == "IMPS" || code == "MMT" -> Channel.IMPS
+            code == "RTGS" -> Channel.RTGS
+            code == "ACH" || code == "NACH" || code == "ECS" -> Channel.AUTOPAY
             "ATM WDL" in text -> Channel.ATM
             else -> Channel.OTHER
         }
     }
 
-    /** Facts a branch narration states: a reversal, a salary or a bank charge. */
-    private fun hintsFromNote(note: String?): Set<TxnHint> {
-        val text = note?.uppercase() ?: return emptySet()
+    /**
+     * Facts a branch narration states: a reversal, a refund, a salary, interest earned, a mandate
+     * debit or a bank charge. Interest counts only on a credit and a mandate only on a debit: a
+     * debit that says INTEREST, such as overdraft interest, is not interest earned, and money that
+     * arrives by NACH, such as a dividend, is not a mandate debit.
+     */
+    private fun hintsFromNote(note: String?, direction: Direction): Set<TxnHint> {
+        val text = narration(note)?.uppercase() ?: return emptySet()
+        val code = NOTE_CODE.find(text)?.value
         return buildSet {
             if ("REVERS" in text || text.startsWith("UPI/DRC/")) add(TxnHint.REVERSAL)
+            if (text.startsWith("UPI/ONRF/")) add(TxnHint.REFUND)
             if ("SALARY" in text) add(TxnHint.SALARY)
+            if (direction == Direction.CREDIT && ("INTEREST" in text || "INT.PD" in text)) add(TxnHint.INTEREST)
+            if (direction == Direction.DEBIT && (code == "ACH" || code == "NACH" || code == "ECS")) add(TxnHint.AUTOPAY)
             if (FEE_WORDS.containsMatchIn(text)) add(TxnHint.FEE)
         }
+    }
+
+    /** The reference a branch narration carries: the UPI reference, or the UTR of an NEFT transfer. Null when it has neither. */
+    private fun referenceFromNote(note: String?): String? {
+        val text = narration(note) ?: return null
+        val match = NOTE_UPI_REF.find(text) ?: NOTE_NEFT_UTR.find(text)
+        return match?.groupValues?.get(1)
     }
 }

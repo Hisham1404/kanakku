@@ -4,8 +4,10 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import java.io.File
+import java.security.MessageDigest
 import java.time.Instant
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
@@ -19,6 +21,14 @@ import kotlin.test.assertTrue
  * shows how many messages each template reads, up to two digit-masked examples of each, and
  * which shapes no template reads yet. Digits in the report and in failure messages are
  * masked as 9; names, UPI IDs and merchants in the examples are not.
+ *
+ * Each run also writes reports/parser-outcomes.txt: one line per message, its line number in the
+ * corpus and a short hash of everything the parser decided about it. A hash names no value.
+ *
+ * In the Android-like test run (see parserRegex) it writes parser-coverage-android.md and
+ * parser-outcomes-android.txt instead, and fails when that run decided any message differently
+ * from the normal run, which wrote its files just before: a different outcome count, or a
+ * different hash for any one message, such as a changed amount, reference or hint.
  */
 class PrivateCorpusTest {
     @Serializable
@@ -34,7 +44,11 @@ class PrivateCorpusTest {
         assumeTrue(corpus != null && corpus.isFile, "No private corpus on this computer")
 
         val report = CoverageReport()
+        // One line per message: its line number in the corpus and a hash of what the parser decided.
+        val outcomes = mutableListOf<String>()
+        var lineNumber = 0
         corpus!!.forEachLine { line ->
+            lineNumber++
             if (line.isBlank()) return@forEachLine
             val record = json.decodeFromString(Record.serializer(), line)
             val sms = Sms(record.sender, record.body, Instant.ofEpochMilli(record.date))
@@ -42,20 +56,69 @@ class PrivateCorpusTest {
                 parser.parse(sms)
             } catch (e: Exception) {
                 report.problem(sms, "the parser threw ${e::class.simpleName}: ${e.message}")
+                outcomes += "$lineNumber threw ${e::class.simpleName}"
                 return@forEachLine
             }
+            // Every SmsOutcome is a data class (or an object), so toString() shows every field.
+            outcomes += "$lineNumber ${shortHash(outcome.toString())}"
             report.add(sms, outcome)
             if (outcome is SmsOutcome.Recognised) checkTraceable(sms, outcome, report)
         }
 
-        val reportFile = privateDir.resolve("reports/parser-coverage.md")
+        val reportFile = privateDir.resolve(if (androidLikeRegex) ANDROID_REPORT else NORMAL_REPORT)
         report.writeTo(reportFile)
+        val outcomesFile = privateDir.resolve(if (androidLikeRegex) ANDROID_OUTCOMES else NORMAL_OUTCOMES)
+        outcomesFile.writeText(outcomes.joinToString("\n", postfix = "\n"))
+        if (androidLikeRegex) {
+            assertSameCounts(privateDir.resolve(NORMAL_REPORT), reportFile)
+            assertSameOutcomes(privateDir.resolve(NORMAL_OUTCOMES), outcomesFile)
+        }
         assertTrue(
             report.problems.isEmpty(),
             "${report.problems.size} parsed values are not in their SMS. See $reportFile.\n" +
                 report.problems.take(10).joinToString("\n"),
         )
     }
+
+    /**
+     * Fails when the Android-like run counted outcomes differently from the normal run.
+     * Compares only the lines that hold counts, which name no message.
+     */
+    private fun assertSameCounts(normal: File, android: File) {
+        assertTrue(normal.isFile, "No normal-run report at $normal. Run .\\gradlew.bat :parser:test without --tests first.")
+        assertEquals(
+            countLines(normal.readText()),
+            countLines(android.readText()),
+            "With Android-like regex rules the parser decided some real messages differently. Compare $normal " +
+                "with $android. If you changed the parser since the normal run, run :parser:test again.",
+        )
+    }
+
+    /** The count lines of a coverage report: outcomes by bank, and the messages each template read. */
+    private fun countLines(report: String): List<String> =
+        report.lines().filter { it.startsWith("- **") || TEMPLATE_COUNT.matches(it) }
+
+    /**
+     * Fails when the Android-like run decided any one message differently from the normal run,
+     * even when every count stayed the same, for example a different amount, reference or hint.
+     * The failure names corpus line numbers only, never a message.
+     */
+    private fun assertSameOutcomes(normal: File, android: File) {
+        assertTrue(normal.isFile, "No normal-run outcomes at $normal. Run .\\gradlew.bat :parser:test without --tests first.")
+        val normalLines = normal.readLines()
+        val androidLines = android.readLines()
+        // zip pairs up the two lists line by line; each line starts with its corpus line number.
+        val differing = normalLines.zip(androidLines).filter { (a, b) -> a != b }.map { (a, _) -> a.substringBefore(' ') }
+        assertTrue(
+            normalLines.size == androidLines.size && differing.isEmpty(),
+            "With Android-like regex rules the parser read real messages differently at corpus lines ${differing.take(10)}. " +
+                "Compare $normal with $android. If you changed the parser or the corpus since the normal run, run :parser:test again.",
+        )
+    }
+
+    /** The first 16 hex digits of the SHA-256 hash of [text]. */
+    private fun shortHash(text: String): String =
+        MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }.take(16)
 
     private fun checkTraceable(sms: Sms, outcome: SmsOutcome.Recognised, report: CoverageReport) {
         val text = sms.text
@@ -101,15 +164,25 @@ class PrivateCorpusTest {
         }
     }
 
-    private val numberInText = Regex(Amounts.NUMBER)
+    private val numberInText = parserRegex(Amounts.NUMBER)
 
     /** A number right after a currency marker, read the way the templates read it ("Rs.4" is ₹4, not ".4"). */
-    private val moneyInText = Regex("""${Amounts.CURRENCY}\s?(${Amounts.NUMBER})""", RegexOption.IGNORE_CASE)
+    private val moneyInText = parserRegex("""${Amounts.CURRENCY}\s?(${Amounts.NUMBER})""", ignoreCase = true)
 
     /** True when some number written in the text is exactly this many paise. */
     private fun amountIn(text: String, paise: Long): Boolean =
         numberInText.findAll(text).any { Amounts.toPaise(it.value) == paise } ||
             moneyInText.findAll(text).any { Amounts.toPaise(it.groupValues[1]) == paise }
+
+    private companion object {
+        const val NORMAL_REPORT = "reports/parser-coverage.md"
+        const val ANDROID_REPORT = "reports/parser-coverage-android.md"
+        const val NORMAL_OUTCOMES = "reports/parser-outcomes.txt"
+        const val ANDROID_OUTCOMES = "reports/parser-outcomes-android.txt"
+
+        /** A line such as "- sbi/upi-debit: 12" under "Messages read by each template". */
+        val TEMPLATE_COUNT = parserRegex("""- [a-z0-9-]+/[a-z0-9-]+: \d+""")
+    }
 }
 
 /** Counts outcomes and collects what no template reads yet, for private/reports/parser-coverage.md. */
@@ -201,14 +274,14 @@ private class CoverageReport {
     private companion object {
         const val EXAMPLES_PER_TEMPLATE = 2
 
-        val OTP_WORDS = Regex("""\b(?:otp|one[- ]time password|verification code|passcode)\b""", RegexOption.IGNORE_CASE)
+        val OTP_WORDS = parserRegex("""\b(?:otp|one[- ]time password|verification code|passcode)\b""", ignoreCase = true)
 
-        fun mask(text: String) = text.replace(Regex("""\d"""), "9")
+        fun mask(text: String) = text.replace(parserRegex("""\d"""), "9")
 
         /** The first eight words with numbers collapsed, so messages that differ only in values group together. */
         fun shapeKey(text: String): String {
-            val masked = mask(text).replace(Regex("""9[9,.]*9|9"""), "#")
-            return Regex("""[A-Za-z#/:]+""").findAll(masked).take(8).joinToString(" ") { it.value.lowercase() }
+            val masked = mask(text).replace(parserRegex("""9[9,.]*9|9"""), "#")
+            return parserRegex("""[A-Za-z#/:]+""").findAll(masked).take(8).joinToString(" ") { it.value.lowercase() }
         }
     }
 }

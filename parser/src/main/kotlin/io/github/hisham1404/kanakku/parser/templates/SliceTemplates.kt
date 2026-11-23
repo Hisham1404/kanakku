@@ -19,7 +19,7 @@ import io.github.hisham1404.kanakku.parser.TxnHint
  * (SLCBNK, and the older SLCEIT), so this set is tried first and only matches wording that
  * names the card. It has no catch-all last template: that would take savings account notices.
  */
-object SliceCardTemplates : TemplateSet(id = "slice-card", bank = Bank.SLICE, version = 1) {
+object SliceCardTemplates : TemplateSet(id = "slice-card", bank = Bank.SLICE, version = 2) {
 
     override val templates = listOf(
         // Rs. 1,240 spent on your credit card xx4001 at RIVERSIDE CAFE on 21-Nov-26 (UPI Ref: 604512398765). Not you? Call 1800000000 - slice
@@ -35,10 +35,15 @@ object SliceCardTemplates : TemplateSet(id = "slice-card", bank = Bank.SLICE, ve
         ) { f, sms -> transaction(f, sms, Instrument.CREDIT_CARD, Direction.DEBIT, Channel.CARD) },
 
         // Your slice credit card transaction of Rs. 450 on STARLINE CINEMAS is successful. If not you, call 1800000000 - slice
-        // No date and no card digits: the date is the day the SMS arrived.
+        // Your slice credit card transaction of Rs. USD 9.99 on NIMBUS CLOUD is successful. If not you, call 1800000000 - slice
+        // No date and no card digits: the date is the day the SMS arrived. A payment in a foreign
+        // currency puts the currency code (any three letters but INR) after a stray "Rs." and gives no
+        // rupee amount, so the transaction waits in review until the statement shows what was charged.
+        // INR glued to the amount, as in "Rs. INR450.00", is neither, so that message goes to the
+        // unknown queue.
         Template(
             "transaction-successful",
-            """Your slice credit card transaction of ${P.money()} on (?<party>.+?) is successful""",
+            """Your slice credit card transaction of (?:${P.money()}|(?:Rs\.? ?)?(?<fcur>(?!INR)[A-Z]{3}) ?${P.bare("famount")}) on (?<party>.+?) is successful""",
         ) { f, sms -> transaction(f, sms, Instrument.CREDIT_CARD, Direction.DEBIT, Channel.CARD) },
 
         // Refund of Rs. 1,200 from Urban Threads has been successfully processed to your credit card xxxx4001 - slice
@@ -86,7 +91,7 @@ object SliceCardTemplates : TemplateSet(id = "slice-card", bank = Bank.SLICE, ve
 }
 
 /** The slice savings account, at slice small finance bank (formerly North East Small Finance Bank, NESFB). */
-object SliceBankTemplates : TemplateSet(id = "slice-bank", bank = Bank.SLICE, version = 1) {
+object SliceBankTemplates : TemplateSet(id = "slice-bank", bank = Bank.SLICE, version = 2) {
 
     override val templates = listOf(
         // Rs. 1,240 sent from a/c xx3321 on 21-Nov-26 to ROHAN MEHRA (UPI Ref: 604512398767). Not you? Call 1800000000 - slice

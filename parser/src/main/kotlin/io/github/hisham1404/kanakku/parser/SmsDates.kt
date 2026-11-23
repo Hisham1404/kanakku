@@ -26,12 +26,12 @@ object SmsDates {
     const val TIME = """\d{1,2}:\d{2}(?::\d{2})?(?:\s?[AP]M)?"""
 
     private val DAY_MONTH_NAME_YEAR =
-        Regex("""^(\d{1,2})(?:st|nd|rd|th)?[- ]?($MONTH_NAME)[-, ]*(\d{4}|\d{2})$""", RegexOption.IGNORE_CASE)
+        parserRegex("""^(\d{1,2})(?:st|nd|rd|th)?[- ]?($MONTH_NAME)[-, ]*(\d{4}|\d{2})$""", ignoreCase = true)
     private val MONTH_NAME_DAY_YEAR =
-        Regex("""^($MONTH_NAME) (\d{1,2}),? (\d{4})$""", RegexOption.IGNORE_CASE)
-    private val NUMERIC_DAY_FIRST = Regex("""^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4}|\d{2})$""")
-    private val ISO = Regex("""^(\d{4})-(\d{1,2})-(\d{1,2})$""")
-    private val TIME_PARTS = Regex("""^(\d{1,2}):(\d{2})(?::(\d{2}))?\s?([AP]M)?$""", RegexOption.IGNORE_CASE)
+        parserRegex("""^($MONTH_NAME) (\d{1,2}),? (\d{4})$""", ignoreCase = true)
+    private val NUMERIC_DAY_FIRST = parserRegex("""^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4}|\d{2})$""")
+    private val ISO = parserRegex("""^(\d{4})-(\d{1,2})-(\d{1,2})$""")
+    private val TIME_PARTS = parserRegex("""^(\d{1,2}):(\d{2})(?::(\d{2}))?\s?([AP]M)?$""", ignoreCase = true)
 
     /** Parses one date written in any of the formats above. Null if it is not a real date. */
     fun parseDate(written: String): LocalDate? {

@@ -1,5 +1,6 @@
 package io.github.hisham1404.kanakku.parser.templates
 
+import io.github.hisham1404.kanakku.parser.ASCII_WORD_END
 import io.github.hisham1404.kanakku.parser.Bank
 import io.github.hisham1404.kanakku.parser.BankMessage
 import io.github.hisham1404.kanakku.parser.NoticeType
@@ -35,7 +36,7 @@ import io.github.hisham1404.kanakku.parser.TemplateSet
  * Federal's OTPs come from another header, FEDOTP, which is on purpose not a bank header
  * (see SenderIds).
  */
-object FederalBankTemplates : TemplateSet(id = "federal-bank", bank = Bank.FEDERAL, version = 1) {
+object FederalBankTemplates : TemplateSet(id = "federal-bank", bank = Bank.FEDERAL, version = 2) {
 
     // Kotlin notes:
     // - `object` (above) makes a single shared instance. ": TemplateSet(...)" means it extends
@@ -45,16 +46,16 @@ object FederalBankTemplates : TemplateSet(id = "federal-bank", bank = Bank.FEDER
     // - { f, _ -> ... } after each Template(...) is its last argument, a lambda (like a
     //   JavaScript arrow function). f holds what the pattern captured; _ is the SMS, unused here.
     override val templates = listOf(
-        // Rs 412.50 debited via UPI on 14-05-2024 18:22:41 to VPA rohan.m@okicici.Ref No 413512398765.Small txns?Use UPI Lite!-Federal Bank
-        // Rs 1,250.00 debited from your A/c via UPI on 02-09-2023 09:41:07 to VPA mangomart@ybl.Ref No 324512398766.Small txns?Use UPI Lite!-Federal Bank
+        // Rs 412.50 debited via UPI on 14-05-2024 18:22:41 to VPA rohan.m@okexample.Ref No 413512398765.Small txns?Use UPI Lite!-Federal Bank
+        // Rs 1,250.00 debited from your A/c via UPI on 02-09-2023 09:41:07 to VPA mangomart@okexample.Ref No 324512398766.Small txns?Use UPI Lite!-Federal Bank
         // The most common Federal alert. It names no account.
         Template(
             "upi-debit",
             """${P.money()} debited (?:from your A/c )?via UPI on ${SmsDates.DATE} ${SmsDates.TIME} to VPA \S+""",
         ) { f, _ -> notice(f, NoticeType.UNTRACKED_ACCOUNT) },
 
-        // Rs 2500.00 debited from your A/c using UPI on 14-05-2024 18:22:41 and VPA tanvi.n@oksbi credited (UPI Ref No 413512398767)-Federal Bank
-        // Rs 640 debited from your A/c using UPI on 21-03-2025 13:05:44 to VPA riversidecafe@ybl - (UPI Ref No 508012398768)-Federal Bank
+        // Rs 2500.00 debited from your A/c using UPI on 14-05-2024 18:22:41 and VPA tanvi.n@okexample credited (UPI Ref No 413512398767)-Federal Bank
+        // Rs 640 debited from your A/c using UPI on 21-03-2025 13:05:44 to VPA riversidecafe@okexample - (UPI Ref No 508012398768)-Federal Bank
         Template(
             "upi-debit-using",
             """${P.money()} debited from your A/c using UPI on ${SmsDates.DATE} ${SmsDates.TIME} (?:and|to) VPA \S+""",
@@ -86,14 +87,14 @@ object FederalBankTemplates : TemplateSet(id = "federal-bank", bank = Bank.FEDER
             """${P.money()} credited to your A/c ${P.masked()} via IMPS\b""",
         ) { f, _ -> notice(f, NoticeType.UNTRACKED_ACCOUNT) },
 
-        // Dear Customer, Your mandate with ref no- 9f8e7d6c5b4a39281706f5e4d3c2b1a0@okaxis registered against CloudBox for Rs 130.00 successfully executed on 01-04-2024 10:00:05. TXN Ref No -409212398772- Federal Bank
+        // Dear Customer, Your mandate with ref no- 9f8e7d6c5b4a39281706f5e4d3c2b1a0@okexample registered against CloudBox for Rs 130.00 successfully executed on 01-04-2024 10:00:05. TXN Ref No -409212398772- Federal Bank
         // An autopay payment ran, so money left the account: this is not a MANDATE notice.
         Template(
             "mandate-executed",
             """Your mandate with ref no- ?\S+ registered against .+? for ${P.money()} successfully executed""",
         ) { f, _ -> notice(f, NoticeType.UNTRACKED_ACCOUNT) },
 
-        // Dear Customer, You have successfully created a mandate on CloudBox for a ASPRESENTED frequency starting from 01-03-2024 for a maximum amount of Rs 1500.00 Mandate Ref No- 9f8e7d6c5b4a39281706f5e4d3c2b1a0@okaxis - Federal Bank
+        // Dear Customer, You have successfully created a mandate on CloudBox for a ASPRESENTED frequency starting from 01-03-2024 for a maximum amount of Rs 1500.00 Mandate Ref No- 9f8e7d6c5b4a39281706f5e4d3c2b1a0@okexample - Federal Bank
         // The amount is the most each payment may take. No money moved yet.
         Template(
             "mandate-created",
@@ -111,10 +112,12 @@ object FederalBankTemplates : TemplateSet(id = "federal-bank", bank = Bank.FEDER
         // Your debit card xx4417 is turned OFF. Enable it anytime using FedMobile/FedNet and enjoy unlimited transactions and reward points -Federal Bank
         // Hi, your debit card xx4417 is now ready for use. Enjoy reward points on every non-ATM transaction -Federal Bank
         // Card status messages, not adverts. They say "enjoy", an advert word, so serviceNotice()
-        // below would leave them to be filed as adverts, which are not stored.
+        // below would leave them to be filed as adverts, which are not stored. "on" and "off" end
+        // with ASCII_WORD_END, not \b: on the phone a letter such as "à" glued after them would
+        // carry the word on (see parserRegex).
         Template(
             "debit-card-settings",
-            """your debit card ${P.masked()} is (?:now ready for use|turned (?:on|off)\b)""",
+            """your debit card ${P.masked()} is (?:now ready for use|turned (?:on|off)$ASCII_WORD_END)""",
         ) { f, _ -> notice(f, NoticeType.CARD_SETTINGS) },
 
         // Hi, your account XX6604 has been inactive for a while, please initiate transactions before 20MAR2026 to enjoy seamless banking experience - Federal Bank

@@ -79,6 +79,27 @@
       }
     },
     {
+      "name": "card payment in US dollars, written after a stray Rs., has no rupee amount yet",
+      "sender": "AX-SLCBNK-S",
+      "body": "Your slice credit card transaction of Rs. USD 9.99 on NIMBUS CLOUD is successful. If not you, call 1800000000 - slice",
+      "expect": {
+        "outcome": "recognised",
+        "template": "transaction-successful",
+        "transaction": {
+          "instrument": "CREDIT_CARD", "amountPaise": 0,
+          "direction": "DEBIT", "channel": "CARD", "counterparty": "NIMBUS CLOUD",
+          "date": "2026-11-21", "dateSource": "RECEIVED_TIME",
+          "foreignCurrency": "USD", "foreignMinorUnits": 999, "hints": ["FOREIGN_CURRENCY", "INR_AMOUNT_MISSING"]
+        }
+      }
+    },
+    {
+      "name": "doubled currency marker glued to the amount is not a foreign spend",
+      "sender": "VM-SLCEIT-S",
+      "body": "Your slice credit card transaction of Rs. INR450.00 on STARLINE CINEMAS is successful. If not you, call 1800000000 - slice",
+      "expect": { "outcome": "unknown", "bank": "SLICE" }
+    },
+    {
       "name": "refund to the card, no date in the message",
       "sender": "JD-SLCBNK-S",
       "receivedAt": "2026-11-18T16:05:00+05:30",
@@ -224,6 +245,12 @@
       "name": "OTP for a card payment is never stored",
       "sender": "VM-SLCEIT-S",
       "body": "731904 is your OTP for txn of Rs. INR 450.00 at NIMBUS CLOUD on slice card ending with 4001. Do not share OTP for security reasons. – slice",
+      "expect": { "outcome": "otp" }
+    },
+    {
+      "name": "OTP with a zero-width space after the code is still an OTP",
+      "sender": "VM-SLCEIT-S",
+      "body": "731904\u200B is your OTP for txn of Rs. INR 450.00 at NIMBUS CLOUD on slice card ending with 4001. Do not share OTP for security reasons. – slice",
       "expect": { "outcome": "otp" }
     }
   ]
