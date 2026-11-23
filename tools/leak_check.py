@@ -50,7 +50,7 @@ NAME_PATTERNS = [
     re.compile(r"\bnominated ([A-Za-z .]{3,40}?) in your"),
 ]
 GENERIC_NAMES = {"customer", "sbi user", "upi user", "sbi upi user", "sbi customer", "user",
-                 "there", "mohammed", "dear customer", "self"}
+                 "there", "dear customer", "self"}
 
 
 def load_allowlist() -> set[str]:

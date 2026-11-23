@@ -1,0 +1,194 @@
+{
+  "synthetic": true,
+  "note": "Made-up messages in the shape of real slice savings account alerts. Names, amounts, references, links and phone numbers are invented.",
+  "cases": [
+    {
+      "name": "UPI payment to a person",
+      "sender": "AX-SLCBNK-S",
+      "receivedAt": "2026-11-21T10:15:00+05:30",
+      "body": "Rs. 1,240 sent from a/c xx3321 on 21-Nov-26 to ROHAN MEHRA (UPI Ref: 604512398767). Not you? Call 1800000000 - slice",
+      "expect": {
+        "outcome": "recognised",
+        "template": "upi-debit",
+        "transaction": {
+          "instrument": "BANK_ACCOUNT", "accountDigits": "3321", "amountPaise": 124000,
+          "direction": "DEBIT", "channel": "UPI", "counterparty": "ROHAN MEHRA",
+          "reference": "604512398767", "date": "2026-11-21"
+        }
+      }
+    },
+    {
+      "name": "UPI payment with paise, older NESFB sign-off",
+      "sender": "VM-SLCEIT-S",
+      "receivedAt": "2025-06-09T18:30:00+05:30",
+      "body": "Rs. 45.50 sent from a/c xx3321 on 09-Jun-25 to Kavya Reddy (UPI Ref: 604512398768). Not you? Call 1800000000 - slice(NESFB)",
+      "expect": {
+        "outcome": "recognised",
+        "template": "upi-debit",
+        "transaction": {
+          "instrument": "BANK_ACCOUNT", "accountDigits": "3321", "amountPaise": 4550,
+          "direction": "DEBIT", "channel": "UPI", "counterparty": "Kavya Reddy",
+          "reference": "604512398768", "date": "2025-06-09"
+        }
+      }
+    },
+    {
+      "name": "UPI payment of a five-figure amount, payee written with a title",
+      "sender": "JD-SLCBNK-S",
+      "receivedAt": "2026-10-20T17:45:00+05:30",
+      "body": "Rs. 25,000 sent from a/c xx3321 on 20-Oct-26 to Mr ROHAN MEHRA (UPI Ref: 604512398772). Not you? Call 1800000000 - slice",
+      "expect": {
+        "outcome": "recognised",
+        "template": "upi-debit",
+        "transaction": {
+          "instrument": "BANK_ACCOUNT", "accountDigits": "3321", "amountPaise": 2500000,
+          "direction": "DEBIT", "channel": "UPI", "counterparty": "Mr ROHAN MEHRA",
+          "reference": "604512398772", "date": "2026-10-20"
+        }
+      }
+    },
+    {
+      "name": "money moved from the slice credit card into the savings account",
+      "sender": "AX-SLCBNK-S",
+      "receivedAt": "2026-11-18T16:07:00+05:30",
+      "body": "Rs. 1,500.50 received in savings a/c xx3321 on 18-Nov-26 from credit card ending xx4001 (Txn Ref: 3f2a9c4e-7b1d-4e8a-9c2f-5d6e7f8a9b0c) - slice",
+      "expect": {
+        "outcome": "recognised",
+        "template": "credit-from-card",
+        "transaction": {
+          "instrument": "BANK_ACCOUNT", "accountDigits": "3321", "amountPaise": 150050,
+          "direction": "CREDIT", "channel": "OTHER", "counterparty": "xx4001",
+          "reference": "3f2a9c4e-7b1d-4e8a-9c2f-5d6e7f8a9b0c", "date": "2026-11-18",
+          "hints": ["COUNTERPARTY_IS_ACCOUNT"]
+        }
+      }
+    },
+    {
+      "name": "cashback from slice's offer account, with an empty reference",
+      "sender": "VM-SLCEIT-S",
+      "receivedAt": "2026-01-12T09:00:00+05:30",
+      "body": "Rs. 5.25 received in a/c xx3321 on 12-Jan-26 from offer-internal (Ref: ) - slice",
+      "expect": {
+        "outcome": "recognised",
+        "template": "cashback",
+        "transaction": {
+          "instrument": "BANK_ACCOUNT", "accountDigits": "3321", "amountPaise": 525,
+          "direction": "CREDIT", "channel": "OTHER", "counterparty": "offer-internal",
+          "date": "2026-01-12", "hints": ["CASHBACK"]
+        }
+      }
+    },
+    {
+      "name": "UPI money received, short wording with the NESFB sign-off",
+      "sender": "VM-SLCEIT-S",
+      "receivedAt": "2025-06-21T12:00:00+05:30",
+      "body": "Rs. 3,000 received in a/c xx3321 on 21-Jun-25 from KAVYA REDDY (UPI Ref: 604512398769) - slice(NESFB)",
+      "expect": {
+        "outcome": "recognised",
+        "template": "upi-credit",
+        "transaction": {
+          "instrument": "BANK_ACCOUNT", "accountDigits": "3321", "amountPaise": 300000,
+          "direction": "CREDIT", "channel": "UPI", "counterparty": "KAVYA REDDY",
+          "reference": "604512398769", "date": "2025-06-21"
+        }
+      }
+    },
+    {
+      "name": "UPI money received in the slice bank account",
+      "sender": "VM-SLCEIT-S",
+      "receivedAt": "2025-12-14T19:00:00+05:30",
+      "body": "Rs. 2,500 received in slice bank account xx3321 on 14-Dec-25 from KAVYA REDDY (UPI Ref: 604512398770) - slice",
+      "expect": {
+        "outcome": "recognised",
+        "template": "upi-credit",
+        "transaction": {
+          "instrument": "BANK_ACCOUNT", "accountDigits": "3321", "amountPaise": 250000,
+          "direction": "CREDIT", "channel": "UPI", "counterparty": "KAVYA REDDY",
+          "reference": "604512398770", "date": "2025-12-14"
+        }
+      }
+    },
+    {
+      "name": "UPI money received, with the balance",
+      "sender": "AX-SLCBNK-S",
+      "receivedAt": "2026-08-21T08:30:00+05:30",
+      "body": "Rs. 4,000 received in slice A/c xx3321 on 21-Aug-26 from ROHAN MEHRA via UPI (Ref ID: 604512398771). Avl. Bal. Rs. 12,450.75 - slice",
+      "expect": {
+        "outcome": "recognised",
+        "template": "upi-credit",
+        "transaction": {
+          "instrument": "BANK_ACCOUNT", "accountDigits": "3321", "amountPaise": 400000,
+          "direction": "CREDIT", "channel": "UPI", "counterparty": "ROHAN MEHRA",
+          "reference": "604512398771", "date": "2026-08-21", "balancePaise": 1245075
+        }
+      }
+    },
+    {
+      "name": "money added to the savings account, no date or digits in the message",
+      "sender": "VM-SLCEIT-S",
+      "receivedAt": "2026-02-03T21:40:00+05:30",
+      "body": "Rs. 2,000 is successfully added to your slice savings account. Your updated balance is Rs. 14,450.75 - slice(NESFB)",
+      "expect": {
+        "outcome": "recognised",
+        "template": "money-added",
+        "transaction": {
+          "instrument": "BANK_ACCOUNT", "amountPaise": 200000,
+          "direction": "CREDIT", "channel": "OTHER",
+          "date": "2026-02-03", "dateSource": "RECEIVED_TIME", "balancePaise": 1445075
+        }
+      }
+    },
+    {
+      "name": "a shop asks for money through the slice app",
+      "sender": "JD-SLCBNK-S",
+      "body": "MANGO MART has requested money from you on your slice app. On approving the request, Rs. 499 will be debited from your account. https://example.com/t?c=Ab12Cd3 - slice",
+      "expect": {
+        "outcome": "recognised",
+        "template": "collect-request",
+        "notice": { "type": "COLLECT_REQUEST", "amountPaise": 49900 }
+      }
+    },
+    {
+      "name": "video KYC call scheduled",
+      "sender": "VM-SLCEIT-S",
+      "body": "Your Video KYC call is scheduled for today at 6:30 pm. Click here to complete now https://example.com/s?c=Xy34Zw - slice(NESFB)",
+      "expect": {
+        "outcome": "recognised",
+        "template": "account-service",
+        "notice": { "type": "ACCOUNT_SERVICE" }
+      }
+    },
+    {
+      "name": "savings interest rate changed",
+      "sender": "VM-SLCEIT-S",
+      "body": "Your savings account interest rate is now 5.5% p.a., tracking 105% of the RBI repo rate. Effective Jun 1. For help: help@example.com - slice",
+      "expect": {
+        "outcome": "recognised",
+        "template": "account-service",
+        "notice": { "type": "ACCOUNT_SERVICE" }
+      }
+    },
+    {
+      "name": "maintenance notice with no money in it",
+      "sender": "VM-SLCEIT-S",
+      "body": "Important! Due to a scheduled maintenance activity, debit card services will be temporarily unavailable on 25th and 26th October from 01:00 AM to 4:00 AM - slice",
+      "expect": {
+        "outcome": "recognised",
+        "template": "service-notice",
+        "notice": { "type": "OTHER" }
+      }
+    },
+    {
+      "name": "advert from a service sender is not taken by the service notice",
+      "sender": "AD-SLCBNK-S",
+      "body": "Get up to 5% cashback on fuel with your slice credit card this month. T&C apply - slice",
+      "expect": { "outcome": "promotion", "bank": "SLICE" }
+    },
+    {
+      "name": "money message no template knows goes to the unknown queue",
+      "sender": "AX-SLCBNK-S",
+      "body": "Rs. 2,000 withdrawn from a/c xx3321 at an ATM on 21-Nov-26. Not you? Call 1800000000 - slice",
+      "expect": { "outcome": "unknown", "bank": "SLICE" }
+    }
+  ]
+}

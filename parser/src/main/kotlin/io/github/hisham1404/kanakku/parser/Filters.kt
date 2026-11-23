@@ -36,6 +36,13 @@ object OtpDetector {
     /** "Use 123456 as your OTP" */
     private val USE_AS = Regex("""\buse \d{4,8} as (?:your |the )?$CODE_WORDS""", RegexOption.IGNORE_CASE)
 
+    /**
+     * "Your One Time PIN for Debit Card ending 1234 is <four digits spelled out as words>".
+     * A card PIN is a secret like an OTP, but its digits are written as words, so the
+     * code patterns above cannot see it.
+     */
+    private val ONE_TIME_PIN = Regex("""\bone[- ]time pin\b""", RegexOption.IGNORE_CASE)
+
     /** Words that mean money already moved. A loose OTP match is ignored when these appear. */
     private val MONEY_MOVED = Regex(
         """\b(?:debited|credited|spent|withdrawn|sent from|received in|has been received)\b""",
@@ -44,15 +51,20 @@ object OtpDetector {
 
     fun isOtp(text: String): Boolean {
         if (CODE_FIRST.containsMatchIn(text) || USE_AS.containsMatchIn(text)) return true
+        if (ONE_TIME_PIN.containsMatchIn(text) && !MONEY_MOVED.containsMatchIn(text)) return true
         val looseMatch = CODE_AFTER.containsMatchIn(text) || CODE_NEXT.containsMatchIn(text)
         return looseMatch && !MONEY_MOVED.containsMatchIn(text)
     }
 }
 
-/** Finds bank adverts. It runs only after every template has failed, so a real transaction is never thrown away as an advert. */
+/**
+ * Finds bank adverts. It runs only after every template has failed, and [SmsParser] still sends
+ * a message that reads like money moving in an account to the unknown queue, so a real
+ * transaction is never thrown away as an advert.
+ */
 object PromotionDetector {
     private val ADVERT_WORDS = Regex(
-        """\b(?:offer|apply now|pre-?approved|click|t&cs? apply|get up ?to|enjoy|download|invest now|""" +
+        """\b(?:offer|apply now|pre-?approved|click|t&cs? ?apply|get up ?to|enjoy|download|invest now|bonus points|""" +
             """limited period|hurry|exclusive|upgrade now|link now|activate now|register and|eligible for|""" +
             """you can (?:now )?(?:withdraw|get|avail)|avail|explore|discover|introducing|grow your wealth)\b""",
         RegexOption.IGNORE_CASE,

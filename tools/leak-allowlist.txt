@@ -7,3 +7,7 @@ store
 swiggy
 swiggy limited
 google play
+# slice's own label for offer and cashback payouts, printed in every customer's cashback SMS
+offer-internal
+# SBI's own wording in its UPI debit alerts ("debited@SBI"), not anyone's UPI ID
+debited@sbi

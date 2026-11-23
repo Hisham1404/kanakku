@@ -22,13 +22,14 @@ class OtpDetectorTest {
             "482913 is the OTP for txn of INR 9.99 on your Edge CSB Bank RuPay Credit Card ending 4001 done on NIMBUS CLOUD",
             "999999 is Verification Code for ICICI Bank Credit Card application.",
             "Dear Customer, OTP to reset your Internet Banking Login Password is 48291035. Do not share with anyone.",
+            "Your One Time PIN for Debit Card ending 4001 is seven one five three. Do not share it with anyone.",
         ).forEach { assertTrue(OtpDetector.isOtp(it), it) }
     }
 
     @Test
     fun `keeps transaction alerts that only warn about OTPs`() {
         listOf(
-            "ICICI Bank Acct XX512 debited for Rs 1,240.00 on 21-Nov-26; ARJUN VERMA credited. UPI:604512398765. Never share your OTP with anyone.",
+            "ICICI Bank Acct XX512 debited for Rs 1,240.00 on 21-Nov-26; ROHAN MEHRA credited. UPI:604512398765. Never share your OTP with anyone.",
             "Your OTP is never asked for by the bank. Rs 250.00 debited from A/c XX1234.",
             "INR 450.00 spent using ICICI Bank Card XX4001 on 21-Nov-26 on STARLINE CINEMAS. Avl Limit: INR 54,320.00.",
             "Dear Customer, your cooling period limit is Rs 5000, for the first 24 hours. Do not share UPI PIN/Card details/OTP/CVV with anyone-ICICI Bank.",

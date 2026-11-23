@@ -9,7 +9,9 @@ import io.github.hisham1404.kanakku.parser.templates.TemplateSets
  * 2. A sender that is not one of our banks is [SmsOutcome.NotFinancial], unless the text
  *    clearly reports money moving in an account, which makes it [SmsOutcome.Unknown].
  * 3. Each template set for that bank tries the message in turn.
- * 4. Anything left is an advert ([SmsOutcome.Promotion]) or goes to the unknown queue.
+ * 4. Anything left is an advert ([SmsOutcome.Promotion]) or goes to the unknown queue. A message
+ *    that reads like money moving in an account always goes to the unknown queue, even when it
+ *    also has advert wording such as "click" or "offer" (CLAUDE.md rule 5: lose nothing).
  *
  * Parsing is pure: no clock, no database, no Android. The same SMS always gives the same result.
  */
@@ -31,7 +33,8 @@ class SmsParser(private val sets: List<TemplateSet> = TemplateSets.all) {
             return SmsOutcome.Recognised(bank, set.id, template.name, set.version, message)
         }
 
-        return if (PromotionDetector.isPromotion(sms)) SmsOutcome.Promotion(bank) else SmsOutcome.Unknown(bank)
+        val advert = PromotionDetector.isPromotion(sms) && !TransactionLikeness.looksLikeBankTransaction(sms.text)
+        return if (advert) SmsOutcome.Promotion(bank) else SmsOutcome.Unknown(bank)
     }
 
     /** The version of each template set, keyed by its id. The app re-reads messages parsed by an older version. */

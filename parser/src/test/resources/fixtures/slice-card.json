@@ -1,0 +1,230 @@
+{
+  "synthetic": true,
+  "note": "Made-up messages in the shape of real slice credit card alerts. Names, amounts, references, links and phone numbers are invented.",
+  "cases": [
+    {
+      "name": "UPI payment on the credit card",
+      "sender": "AX-SLCBNK-S",
+      "receivedAt": "2026-11-21T19:42:00+05:30",
+      "body": "Rs. 1,240 spent on your credit card xx4001 at RIVERSIDE CAFE on 21-Nov-26 (UPI Ref: 604512398765). Not you? Call 1800000000 - slice",
+      "expect": {
+        "outcome": "recognised",
+        "template": "upi-spend",
+        "transaction": {
+          "instrument": "CREDIT_CARD", "accountDigits": "4001", "amountPaise": 124000,
+          "direction": "DEBIT", "channel": "UPI", "counterparty": "RIVERSIDE CAFE",
+          "reference": "604512398765", "date": "2026-11-21"
+        }
+      }
+    },
+    {
+      "name": "UPI payment on the credit card, amount with paise",
+      "sender": "JD-SLCBNK-S",
+      "receivedAt": "2026-11-02T13:05:00+05:30",
+      "body": "Rs. 349.50 spent on your credit card xx4001 at Mango mart on 02-Nov-26 (UPI Ref: 604512398766). Not you? Call 1800000000 - slice",
+      "expect": {
+        "outcome": "recognised",
+        "template": "upi-spend",
+        "transaction": {
+          "instrument": "CREDIT_CARD", "accountDigits": "4001", "amountPaise": 34950,
+          "direction": "DEBIT", "channel": "UPI", "counterparty": "Mango mart",
+          "reference": "604512398766", "date": "2026-11-02"
+        }
+      }
+    },
+    {
+      "name": "card spend in a foreign currency, with the rupee amount",
+      "sender": "AX-SLCBNK-S",
+      "receivedAt": "2026-09-14T22:10:00+05:30",
+      "body": "USD 20.00 | Rs. 1,712.40 spent on your credit card xx4001 at NIMBUS CLOUD HILLVIEW US on 14-Sep-26. Not you? Call 1800000000 - slice",
+      "expect": {
+        "outcome": "recognised",
+        "template": "spend-foreign",
+        "transaction": {
+          "instrument": "CREDIT_CARD", "accountDigits": "4001", "amountPaise": 171240,
+          "direction": "DEBIT", "channel": "CARD", "counterparty": "NIMBUS CLOUD HILLVIEW US",
+          "date": "2026-09-14", "foreignCurrency": "USD", "foreignMinorUnits": 2000,
+          "hints": ["FOREIGN_CURRENCY"]
+        }
+      }
+    },
+    {
+      "name": "card payment confirmed, no date or card digits in the message",
+      "sender": "VM-SLCEIT-S",
+      "receivedAt": "2026-11-21T20:15:00+05:30",
+      "body": "Your slice credit card transaction of Rs. 450 on STARLINE CINEMAS is successful. If not you, call 1800000000 - slice",
+      "expect": {
+        "outcome": "recognised",
+        "template": "transaction-successful",
+        "transaction": {
+          "instrument": "CREDIT_CARD", "amountPaise": 45000,
+          "direction": "DEBIT", "channel": "CARD", "counterparty": "STARLINE CINEMAS",
+          "date": "2026-11-21", "dateSource": "RECEIVED_TIME"
+        }
+      }
+    },
+    {
+      "name": "card payment confirmed just after midnight takes the IST arrival date",
+      "sender": "VM-SLCEIT-S",
+      "receivedAt": "2026-03-15T00:20:00+05:30",
+      "body": "Your slice credit card transaction of Rs. 612.75 on Greenleaf pharmacy is successful. If not you, call 1800000000 - slice",
+      "expect": {
+        "outcome": "recognised",
+        "template": "transaction-successful",
+        "transaction": {
+          "instrument": "CREDIT_CARD", "amountPaise": 61275,
+          "direction": "DEBIT", "channel": "CARD", "counterparty": "Greenleaf pharmacy",
+          "date": "2026-03-15", "dateSource": "RECEIVED_TIME"
+        }
+      }
+    },
+    {
+      "name": "refund to the card, no date in the message",
+      "sender": "JD-SLCBNK-S",
+      "receivedAt": "2026-11-18T16:05:00+05:30",
+      "body": "Refund of Rs. 1,200 from Urban Threads has been successfully processed to your credit card xxxx4001 - slice",
+      "expect": {
+        "outcome": "recognised",
+        "template": "refund",
+        "transaction": {
+          "instrument": "CREDIT_CARD", "accountDigits": "4001", "amountPaise": 120000,
+          "direction": "CREDIT", "channel": "CARD", "counterparty": "Urban Threads",
+          "date": "2026-11-18", "dateSource": "RECEIVED_TIME", "hints": ["REFUND"]
+        }
+      }
+    },
+    {
+      "name": "refund to the card, amount with paise",
+      "sender": "AX-SLCBNK-S",
+      "receivedAt": "2026-08-20T11:30:00+05:30",
+      "body": "Refund of Rs. 349.50 from HILLTOP BOOKS has been successfully processed to your credit card xxxx4001 - slice",
+      "expect": {
+        "outcome": "recognised",
+        "template": "refund",
+        "transaction": {
+          "instrument": "CREDIT_CARD", "accountDigits": "4001", "amountPaise": 34950,
+          "direction": "CREDIT", "channel": "CARD", "counterparty": "HILLTOP BOOKS",
+          "date": "2026-08-20", "dateSource": "RECEIVED_TIME", "hints": ["REFUND"]
+        }
+      }
+    },
+    {
+      "name": "card bill repayment received",
+      "sender": "AX-SLCBNK-S",
+      "receivedAt": "2026-11-05T11:20:00+05:30",
+      "body": "Repayment of Rs.8,500.50 received for the slice credit card. The amount has been credited to your card account - slice",
+      "expect": {
+        "outcome": "recognised",
+        "template": "repayment-received",
+        "transaction": {
+          "instrument": "CREDIT_CARD", "amountPaise": 850050,
+          "direction": "CREDIT", "channel": "OTHER",
+          "date": "2026-11-05", "dateSource": "RECEIVED_TIME", "hints": ["CARD_BILL_PAYMENT"]
+        }
+      }
+    },
+    {
+      "name": "card bill repayment received, whole rupees",
+      "sender": "VM-SLCEIT-S",
+      "receivedAt": "2026-07-08T09:00:00+05:30",
+      "body": "Repayment of Rs.2,000 received for the slice credit card. The amount has been credited to your card account - slice",
+      "expect": {
+        "outcome": "recognised",
+        "template": "repayment-received",
+        "transaction": {
+          "instrument": "CREDIT_CARD", "amountPaise": 200000,
+          "direction": "CREDIT", "channel": "OTHER",
+          "date": "2026-07-08", "dateSource": "RECEIVED_TIME", "hints": ["CARD_BILL_PAYMENT"]
+        }
+      }
+    },
+    {
+      "name": "card bill repayment failed",
+      "sender": "VM-SLCEIT-S",
+      "body": "Your repayment of Rs.2,450.75 has failed. Any amount deducted would be credited back in 5-7 days to your original source account. Please try again - slice",
+      "expect": {
+        "outcome": "recognised",
+        "template": "repayment-failed",
+        "declined": { "instrument": "CREDIT_CARD", "amountPaise": 245075, "reason": "repayment failed" }
+      }
+    },
+    {
+      "name": "payment due reminder",
+      "sender": "JD-SLCBNK-S",
+      "receivedAt": "2026-11-25T10:00:00+05:30",
+      "body": "Rs. 12,345 is due on your slice credit card by 5th Dec 2026. Pay now in the slice app - slice",
+      "expect": {
+        "outcome": "recognised",
+        "template": "payment-due",
+        "cardBill": { "totalDuePaise": 1234500, "dueDate": "2026-12-05" }
+      }
+    },
+    {
+      "name": "payment due reminder, two-digit day",
+      "sender": "JD-SLCBNK-S",
+      "receivedAt": "2026-12-15T10:00:00+05:30",
+      "body": "Rs. 3,210 is due on your slice credit card by 21st Dec 2026. Pay now in the slice app - slice",
+      "expect": {
+        "outcome": "recognised",
+        "template": "payment-due",
+        "cardBill": { "totalDuePaise": 321000, "dueDate": "2026-12-21" }
+      }
+    },
+    {
+      "name": "international online payments switched on",
+      "sender": "AX-SLCBNK-S",
+      "body": "International online transactions have been enabled on your credit card xx4001. Not you? Call 1800000000 - slice",
+      "expect": {
+        "outcome": "recognised",
+        "template": "card-controls",
+        "notice": { "type": "CARD_SETTINGS", "accountDigits": "4001" }
+      }
+    },
+    {
+      "name": "international shop payments switched off",
+      "sender": "AX-SLCBNK-S",
+      "body": "International merchant outlet (POS) transactions have been disabled on your credit card xx4001. Not you? Call 1800000000 - slice",
+      "expect": {
+        "outcome": "recognised",
+        "template": "card-controls",
+        "notice": { "type": "CARD_SETTINGS", "accountDigits": "4001" }
+      }
+    },
+    {
+      "name": "card PIN set",
+      "sender": "VM-SLCEIT-S",
+      "body": "The PIN for your credit card ending in 4001 has been successfully set. For help contact 1800000000 or help@example.com - slice",
+      "expect": {
+        "outcome": "recognised",
+        "template": "card-service",
+        "notice": { "type": "CARD_SETTINGS", "accountDigits": "4001" }
+      }
+    },
+    {
+      "name": "card ordered",
+      "sender": "VM-SLCEIT-S",
+      "body": "Your credit card has been ordered successfully. For help contact 1800000000 or help@example.com - slice",
+      "expect": {
+        "outcome": "recognised",
+        "template": "card-service",
+        "notice": { "type": "CARD_SETTINGS" }
+      }
+    },
+    {
+      "name": "card delivered",
+      "sender": "VM-SLCEIT-S",
+      "body": "Your credit card has been delivered. Set your PIN on the slice app to activate it. For help contact 1800000000 or help@example.com - slice",
+      "expect": {
+        "outcome": "recognised",
+        "template": "card-service",
+        "notice": { "type": "CARD_SETTINGS" }
+      }
+    },
+    {
+      "name": "OTP for a card payment is never stored",
+      "sender": "VM-SLCEIT-S",
+      "body": "731904 is your OTP for txn of Rs. INR 450.00 at NIMBUS CLOUD on slice card ending with 4001. Do not share OTP for security reasons. – slice",
+      "expect": { "outcome": "otp" }
+    }
+  ]
+}

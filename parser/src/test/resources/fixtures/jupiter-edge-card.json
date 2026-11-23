@@ -1,0 +1,270 @@
+{
+  "synthetic": true,
+  "note": "Made-up messages in the shape of real Jupiter Edge+ card (CSB Bank) alerts and old Federal Bank account messages on Jupiter. Names, amounts, references, links and phone numbers are invented.",
+  "cases": [
+    {
+      "name": "UPI payment on the card, date written month first",
+      "sender": "VM-JTEDGE-S",
+      "receivedAt": "2026-11-21T19:43:00+05:30",
+      "body": "Rs.249.00 debited to your Edge CSB Bank RuPay Credit Card ending 4001 on 11/21/26, 7:42 PM - (UPI Ref no.604512398765). To dispute, call 1800000000. Thanks for using the Jupiter App.",
+      "expect": {
+        "outcome": "recognised",
+        "template": "upi-spend",
+        "transaction": {
+          "instrument": "CREDIT_CARD", "accountDigits": "4001", "amountPaise": 24900,
+          "direction": "DEBIT", "channel": "UPI", "reference": "604512398765",
+          "date": "2026-11-21", "time": "19:42"
+        }
+      }
+    },
+    {
+      "name": "UPI payment on the card, one-digit day that a day-first reading would turn into 11 May",
+      "sender": "JD-JTEDGE-S",
+      "receivedAt": "2026-11-05T09:06:00+05:30",
+      "body": "Rs.85.50 debited to your Edge CSB Bank RuPay Credit Card ending 4001 on 11/5/26, 9:05 AM - (UPI Ref no.604512398766). To dispute, call 1800000000. Thanks for using the Jupiter App.",
+      "expect": {
+        "outcome": "recognised",
+        "template": "upi-spend",
+        "transaction": {
+          "instrument": "CREDIT_CARD", "accountDigits": "4001", "amountPaise": 8550,
+          "direction": "DEBIT", "channel": "UPI", "reference": "604512398766",
+          "date": "2026-11-05", "time": "09:05"
+        }
+      }
+    },
+    {
+      "name": "card bill paid, no date in the SMS",
+      "sender": "VM-JTEDGE-S",
+      "receivedAt": "2026-11-18T10:30:00+05:30",
+      "body": "Your payment of Rs 640.75 for your Edge CSB Bank RuPay Credit Card was successful. Thanks for using the Jupiter app.",
+      "expect": {
+        "outcome": "recognised",
+        "template": "bill-payment",
+        "transaction": {
+          "instrument": "CREDIT_CARD", "amountPaise": 64075,
+          "direction": "CREDIT", "channel": "OTHER",
+          "date": "2026-11-18", "dateSource": "RECEIVED_TIME", "hints": ["CARD_BILL_PAYMENT"]
+        }
+      }
+    },
+    {
+      "name": "monthly bill generated",
+      "sender": "VM-JTEDGE-S",
+      "body": "Your Edge CSB Bank RuPay Credit Card bill for Rs.8.50 has been generated. Tap here to track your spends and pay instantly: short.example/Ab1Cd2 Thanks for using the Jupiter app.",
+      "expect": {
+        "outcome": "recognised",
+        "template": "bill-generated",
+        "cardBill": { "totalDuePaise": 850 }
+      }
+    },
+    {
+      "name": "money credited to the old Federal Bank account, no date",
+      "sender": "JD-ONJPTR-S",
+      "body": "Update! INR4.5 was credited to your Federal Bank account xxxx3321 on the Jupiter app. Happy Banking!",
+      "expect": {
+        "outcome": "recognised",
+        "template": "federal-credit",
+        "notice": { "type": "UNTRACKED_ACCOUNT", "accountDigits": "3321", "amountPaise": 450 }
+      }
+    },
+    {
+      "name": "money credited to the old Federal Bank account, with a greeting and a date",
+      "sender": "JD-ONJPTR-S",
+      "body": "Hi Rohan, ₹ 1250.5 was credited to your Federal Bank account xxxx3321 on the Jupiter app on Dec 12, 2025. Happy Banking! -Team Jupiter.",
+      "expect": {
+        "outcome": "recognised",
+        "template": "federal-credit",
+        "notice": { "type": "UNTRACKED_ACCOUNT", "accountDigits": "3321", "amountPaise": 125050 }
+      }
+    },
+    {
+      "name": "money credited to the old account, written 'Federal (Jupiter) account'",
+      "sender": "JD-ONJPTR-S",
+      "body": "Hi Rohan, ₹ 320.5 was credited to your Federal (Jupiter) account xxxx3321 on Nov 14, 2025. Happy Banking! Team Jupiter",
+      "expect": {
+        "outcome": "recognised",
+        "template": "federal-credit",
+        "notice": { "type": "UNTRACKED_ACCOUNT", "accountDigits": "3321", "amountPaise": 32050 }
+      }
+    },
+    {
+      "name": "money credited to the old account, written 'Jupiter account', no space after the rupee sign",
+      "sender": "JD-ONJPTR-S",
+      "body": "Hi Rohan, ₹640.5 was credited to your Jupiter account xxxx3321 on Mar 3, 2026. Happy Banking!",
+      "expect": {
+        "outcome": "recognised",
+        "template": "federal-credit",
+        "notice": { "type": "UNTRACKED_ACCOUNT", "accountDigits": "3321", "amountPaise": 64050 }
+      }
+    },
+    {
+      "name": "money credited to the old account, written 'Federal account'",
+      "sender": "JD-ONJPTR-S",
+      "body": "Hi Rohan, ₹ 210.5 was credited to your Federal account xxxx3321 on the Jupiter app on Dec 2, 2025. Happy Banking! -Team Jupiter.",
+      "expect": {
+        "outcome": "recognised",
+        "template": "federal-credit",
+        "notice": { "type": "UNTRACKED_ACCOUNT", "accountDigits": "3321", "amountPaise": 21050 }
+      }
+    },
+    {
+      "name": "quarterly interest credited to the old account, 'Rs.4' read as 400 paise",
+      "sender": "AX-MYJPTR-S",
+      "body": "Rs.4 quarterly interest credited to your Federal Bank Savings Account XXXX3321 on Jupiter! Save it in a Pot & earn 7.25% interest p.a. short.example/Xy7Za - Jupiter",
+      "expect": {
+        "outcome": "recognised",
+        "template": "federal-interest",
+        "notice": { "type": "UNTRACKED_ACCOUNT", "accountDigits": "3321", "amountPaise": 400 }
+      }
+    },
+    {
+      "name": "gold bought into the Gold Pot",
+      "sender": "JD-ONJPTR-S",
+      "body": "You've bought Gold! 24K Gold worth INR 50 is deposited to your Gold Pot on Jupiter. Visit https://app.jupiter.money/pots/gold-pot-details/?potId=1000001 to check Gold Pot balance.",
+      "expect": {
+        "outcome": "recognised",
+        "template": "gold-pot",
+        "notice": { "type": "UNTRACKED_ACCOUNT", "amountPaise": 5000 }
+      }
+    },
+    {
+      "name": "card transaction limit changed",
+      "sender": "JD-ONJPTR-S",
+      "body": "Your transaction limit for your Edge+ CSB Bank Credit Card has been changed. Thanks for using the Jupiter app.",
+      "expect": {
+        "outcome": "recognised",
+        "template": "card-settings",
+        "notice": { "type": "CARD_SETTINGS" }
+      }
+    },
+    {
+      "name": "request to link the card to UPI, with the card digits",
+      "sender": "VM-JTEDGE-S",
+      "body": "We received a request for linking your Edge CSB Bank RuPay Credit Card ending 4001 for UPI. If not requested by you, please reach out to us at 1800000000. Thanks for using the Jupiterapp.",
+      "expect": {
+        "outcome": "recognised",
+        "template": "card-settings",
+        "notice": { "type": "CARD_SETTINGS", "accountDigits": "4001" }
+      }
+    },
+    {
+      "name": "UPI PIN set for the card",
+      "sender": "VM-JTEDGE-S",
+      "body": "Congratulations! UPI PIN set for your Edge CSB Bank RuPay Credit Card is successful. If not done by you, please call us at 1800000000. Thanks for using the Jupiter app.",
+      "expect": {
+        "outcome": "recognised",
+        "template": "card-settings",
+        "notice": { "type": "CARD_SETTINGS" }
+      }
+    },
+    {
+      "name": "card PIN set",
+      "sender": "VM-JTEDGE-S",
+      "body": "Congratulations! Card PIN set for your Edge CSB Bank RuPay Credit Card is successful. If not done by you, please call us at 1800000000. Thanks for using the Jupiter app.",
+      "expect": {
+        "outcome": "recognised",
+        "template": "card-settings",
+        "notice": { "type": "CARD_SETTINGS" }
+      }
+    },
+    {
+      "name": "old debit card: contactless use switched on",
+      "sender": "JD-ONJPTR-S",
+      "body": "Important! We've activated domestic contactless usage on your Jupiter Debit Card. To manage your transaction settings, visit https://app.jupiter.money/debit-card/transaction-settings",
+      "expect": {
+        "outcome": "recognised",
+        "template": "debit-card-settings",
+        "notice": { "type": "CARD_SETTINGS" }
+      }
+    },
+    {
+      "name": "old debit card frozen",
+      "sender": "JD-ONJPTR-S",
+      "body": "Update: Your co-branded Federal Bank Debit Card on the Jupiter app has been frozen as per your request. You can unfreeze it anytime on the app to continue making payments and earning rewards on every spend. Thank you for using Jupiter.",
+      "expect": {
+        "outcome": "recognised",
+        "template": "debit-card-settings",
+        "notice": { "type": "CARD_SETTINGS" }
+      }
+    },
+    {
+      "name": "old debit card blocked, a notice even though it says 'click here'",
+      "sender": "JD-ONJPTR-S",
+      "body": "Your debit card has been blocked. If you have not ordered a new card, click here to get one https://short.example/Ab12Cd . -Jupiter",
+      "expect": {
+        "outcome": "recognised",
+        "template": "debit-card-settings",
+        "notice": { "type": "CARD_SETTINGS" }
+      }
+    },
+    {
+      "name": "old debit card upgraded to a physical card",
+      "sender": "AX-MYJPTR-S",
+      "body": "We've upgraded you to a Jupiter physical debit card! That means you can shop at stores and withdraw money from ATMs. Visit https://app.jupiter.money/main?screen=Rewards to learn about our exciting rewards you get when you shop using your debit card.",
+      "expect": {
+        "outcome": "recognised",
+        "template": "debit-card-settings",
+        "notice": { "type": "CARD_SETTINGS" }
+      }
+    },
+    {
+      "name": "Aadhaar authentication for the card, which mentions an OTP but carries no code",
+      "sender": "VK-CSBBNK-S",
+      "body": "Your Aadhaar number XXXX XXXX 1234 was used successfully to carry out authentication using OTP on 2026-11-20 at 10:15:30.570214683 for Credit Card by CSB Bank. Response code: 60451239876500000001",
+      "expect": {
+        "outcome": "recognised",
+        "template": "account-service",
+        "notice": { "type": "ACCOUNT_SERVICE" }
+      }
+    },
+    {
+      "name": "CKYC ID from CSB Bank",
+      "sender": "VK-CSBBNK-S",
+      "body": "Dear Rohan, Your CKYC ID is 60451239876512 for client ID 10001XX1. For more details please call 1800000000. - CSB Bank",
+      "expect": {
+        "outcome": "recognised",
+        "template": "account-service",
+        "notice": { "type": "ACCOUNT_SERVICE" }
+      }
+    },
+    {
+      "name": "UPI PIN safety note, which says money is deducted but moves none",
+      "sender": "VM-JTEDGE-S",
+      "body": "The UPI PIN is used for authorization of payment. Money will always be deducted if you input your UPI PIN. Never share your Card number, UPI PIN, CVV, OTP with anyone. Thanks for using the Jupiter app.",
+      "expect": {
+        "outcome": "recognised",
+        "template": "account-service",
+        "notice": { "type": "ACCOUNT_SERVICE" }
+      }
+    },
+    {
+      "name": "service message with no money in it",
+      "sender": "VM-JTEDGE-S",
+      "body": "You have successfully completed your 1st Edge CSB Bank RuPay Credit Card transaction on UPI. If not done by you, please reach out to us at 1800000000. Thanks for using the Jupiter app.",
+      "expect": {
+        "outcome": "recognised",
+        "template": "service-notice",
+        "notice": { "type": "OTHER" }
+      }
+    },
+    {
+      "name": "OTP for a card payment is never stored",
+      "sender": "VM-JTEDGE-S",
+      "body": "482913 is the OTP for txn of INR 2.00 on your Edge CSB Bank RuPay Credit Card ending 4001 done on NIMBUS CLOUD. If not done by you, please call 1800000000. Thanks for using the Jupiter app.",
+      "expect": { "outcome": "otp" }
+    },
+    {
+      "name": "advert from Jupiter",
+      "sender": "AX-MYJPTR-S",
+      "body": "Gold rallied 40% in 2025. It's not too late to grow your wealth. Invest now & get 2% assured cashback on Digital Gold. short.example/Gd4Xy - Team Jupiter",
+      "expect": { "outcome": "promotion", "bank": "JUPITER_EDGE" }
+    },
+    {
+      "name": "card refund no template knows goes to the unknown queue",
+      "sender": "VM-JTEDGE-S",
+      "receivedAt": "2026-11-20T18:00:00+05:30",
+      "body": "Rs.499.00 refund credited to your Edge CSB Bank RuPay Credit Card ending 4001 on 11/20/26. Thanks for using the Jupiter App.",
+      "expect": { "outcome": "unknown", "bank": "JUPITER_EDGE" }
+    }
+  ]
+}

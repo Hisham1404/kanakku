@@ -106,7 +106,7 @@ object IciciCardTemplates : TemplateSet(id = "icici-card", bank = Bank.ICICI, ve
 object IciciBankTemplates : TemplateSet(id = "icici-bank", bank = Bank.ICICI, version = 1) {
 
     override val templates = listOf(
-        // ICICI Bank Acct XX512 debited for Rs 1,240.00 on 21-Nov-26; ARJUN VERMA credited. UPI:604512398765. Call 1800000000 for dispute. SMS BLOCK 512 to 9000000000.
+        // ICICI Bank Acct XX512 debited for Rs 1,240.00 on 21-Nov-26; ROHAN MEHRA credited. UPI:604512398765. Call 1800000000 for dispute. SMS BLOCK 512 to 9000000000.
         Template(
             "upi-debit",
             """ICICI Bank Acct ${P.masked()} debited for ${P.money()} on ${P.date()}; (?<party>.+?) credited\.? ?UPI:\s?(?<ref>\d+)""",

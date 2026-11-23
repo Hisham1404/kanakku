@@ -102,9 +102,13 @@ class PrivateCorpusTest {
 
     private val numberInText = Regex(Amounts.NUMBER)
 
+    /** A number right after a currency marker, read the way the templates read it ("Rs.4" is ₹4, not ".4"). */
+    private val moneyInText = Regex("""${Amounts.CURRENCY}\s?(${Amounts.NUMBER})""", RegexOption.IGNORE_CASE)
+
     /** True when some number written in the text is exactly this many paise. */
     private fun amountIn(text: String, paise: Long): Boolean =
-        numberInText.findAll(text).any { Amounts.toPaise(it.value) == paise }
+        numberInText.findAll(text).any { Amounts.toPaise(it.value) == paise } ||
+            moneyInText.findAll(text).any { Amounts.toPaise(it.groupValues[1]) == paise }
 }
 
 /** Counts outcomes and collects what no template reads yet, for private/reports/parser-coverage.md. */

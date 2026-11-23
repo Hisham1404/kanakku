@@ -6,13 +6,13 @@
       "name": "UPI payment to a person",
       "sender": "AX-ICICIT-S",
       "receivedAt": "2026-11-21T10:15:00+05:30",
-      "body": "ICICI Bank Acct XX512 debited for Rs 1,240.00 on 21-Nov-26; ARJUN VERMA credited. UPI:604512398765. Call 1800000000 for dispute. SMS BLOCK 512 to 9000000000.",
+      "body": "ICICI Bank Acct XX512 debited for Rs 1,240.00 on 21-Nov-26; ROHAN MEHRA credited. UPI:604512398765. Call 1800000000 for dispute. SMS BLOCK 512 to 9000000000.",
       "expect": {
         "outcome": "recognised",
         "template": "upi-debit",
         "transaction": {
           "instrument": "BANK_ACCOUNT", "accountDigits": "512", "amountPaise": 124000,
-          "direction": "DEBIT", "channel": "UPI", "counterparty": "ARJUN VERMA",
+          "direction": "DEBIT", "channel": "UPI", "counterparty": "ROHAN MEHRA",
           "reference": "604512398765", "date": "2026-11-21"
         }
       }

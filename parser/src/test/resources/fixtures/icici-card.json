@@ -208,6 +208,12 @@
         "template": "card-service",
         "notice": { "type": "CARD_SETTINGS" }
       }
+    },
+    {
+      "name": "bonus points advert is not kept as a service notice",
+      "sender": "AX-ICICIB-S",
+      "body": "Earn 2,000 bonus points on your ICICI Bank Credit Card when you shop online this festive season.",
+      "expect": { "outcome": "promotion", "bank": "ICICI" }
     }
   ]
 }
