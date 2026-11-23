@@ -1,0 +1,33 @@
+# Real data never goes in Git (CLAUDE.md rule 8).
+# Real SMS samples, statements and exports belong in private/.
+private/
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+
+# Signing keys
+*.jks
+*.keystore
+
+# Gradle and Android Studio
+.gradle/
+.kotlin/
+build/
+local.properties
+*.iml
+.idea/
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Build outputs
+*.apk
+*.aab
+
+# Claude Code personal settings
+.claude/settings.local.json
+
+# OS files
+.DS_Store
