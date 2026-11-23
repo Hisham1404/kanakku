@@ -24,8 +24,15 @@ class SenderIdsTest {
         assertEquals(Bank.SBI, SenderIds.bankOf("AX-CBSSBI-T"))
         assertEquals(Bank.SLICE, SenderIds.bankOf("JM-SLCBNK-S"))
         assertEquals(Bank.JUPITER_EDGE, SenderIds.bankOf("VM-JTEDGE-S"))
-        assertNull(SenderIds.bankOf("AX-FEDBNK-S"))
+        assertEquals(Bank.FEDERAL, SenderIds.bankOf("AX-FEDBNK-S"))
         assertNull(SenderIds.bankOf("VK-MYSHOP-S"))
+    }
+
+    @Test
+    fun `Federal's OTP header is not a bank header`() {
+        // An OTP the detector missed would be stored if it came from a bank header (see SenderIds).
+        assertNull(SenderIds.bankOf("VM-FEDOTP-S"))
+        assertNull(SenderIds.bankOf("FEDOTP"))
     }
 
     @Test

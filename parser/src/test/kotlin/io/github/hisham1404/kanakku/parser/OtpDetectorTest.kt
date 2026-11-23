@@ -27,6 +27,36 @@ class OtpDetectorTest {
     }
 
     @Test
+    fun `finds codes written first, then a dash or colon, then OTP wording`() {
+        listOf(
+            "482913- Please use this OTP for accessing Fed-e-Point portal. Never share this OTP with anyone - Federal Bank",
+            "482913 - Please use this OTP to log in to MyShop.",
+            "4821: OTP for your MyShop login. Do not share it with anyone.",
+            "48291035:Your one time password for the payment of Rs 99.00 at HILLTOP BOOKS. It will be debited from your card XX4001.",
+            "<#> 482913- your verification code for MyShop",
+            // An en dash, an em dash, and a greeting before the code.
+            "482913 – Please use this OTP to log in to MyShop.",
+            "482913—your one time password for MyShop is valid for 5 minutes.",
+            "Dear Customer, 482913- Please use this OTP to log in to MyShop.",
+        ).forEach { assertTrue(OtpDetector.isOtp(it), it) }
+    }
+
+    @Test
+    fun `keeps alerts that start with a number and a dash but carry no code`() {
+        listOf(
+            // A date first, with the OTP warning only at the end.
+            "2026-11-21: Rs 250.00 debited from A/c XX1234 to MANGO MART. Never share your OTP with anyone.",
+            // A number and a dash first, money moved, and OTP wording too far from the start.
+            "604512- Rs 1,240.00 debited from your A/c XX1234 via UPI. Never share your OTP with anyone.",
+            "Rs 412.50 debited via UPI on 14-05-2024 18:22:41 to VPA rohan.m@okicici.Ref No 413512398765.Small txns?Use UPI Lite!-Federal Bank",
+            "Dear Customer, your FedMobile registration has been initiated. Please do not share your card details/OTP/CVV to anyone -Federal Bank",
+            // A greeting, then a date or masked account digits and a dash.
+            "Dear Customer, 2026-11-21: Rs 250.00 debited from A/c XX1234 to MANGO MART. Never share your OTP with anyone.",
+            "Dear SBI User, your A/c X1234-debited by Rs250.0 on 21Nov26 transfer to MANGO MART Ref No 604512398765. Never share your OTP with anyone -SBI",
+        ).forEach { assertFalse(OtpDetector.isOtp(it), it) }
+    }
+
+    @Test
     fun `keeps transaction alerts that only warn about OTPs`() {
         listOf(
             "ICICI Bank Acct XX512 debited for Rs 1,240.00 on 21-Nov-26; ROHAN MEHRA credited. UPI:604512398765. Never share your OTP with anyone.",

@@ -9,6 +9,12 @@
       "expect": { "outcome": "otp" }
     },
     {
+      "name": "OTP from Federal's OTP header, code first and then a dash, is never stored",
+      "sender": "VM-FEDOTP-S",
+      "body": "482913- Please use this OTP for accessing Fed-e-Point portal. Never share this OTP with anyone - Federal Bank",
+      "expect": { "outcome": "otp" }
+    },
+    {
       "name": "delivery update is not financial",
       "sender": "VK-MYSHOP-S",
       "body": "Your order A1234 has been shipped and will arrive tomorrow.",
@@ -16,7 +22,7 @@
     },
     {
       "name": "alert from a bank Kanakku has no templates for goes to the unknown queue",
-      "sender": "AX-FEDBNK-S",
+      "sender": "AX-HILLBK-S",
       "body": "Rs 250.00 debited from your A/c XX1234 on 21-11-2026 via UPI to MANGO MART. Ref 604512398775.",
       "expect": { "outcome": "unknown" }
     },

@@ -10,8 +10,10 @@ import io.github.hisham1404.kanakku.parser.templates.TemplateSets
  *    clearly reports money moving in an account, which makes it [SmsOutcome.Unknown].
  * 3. Each template set for that bank tries the message in turn.
  * 4. Anything left is an advert ([SmsOutcome.Promotion]) or goes to the unknown queue. A message
- *    that reads like money moving in an account always goes to the unknown queue, even when it
- *    also has advert wording such as "click" or "offer" (CLAUDE.md rule 5: lose nothing).
+ *    that names an amount and uses a word for money moving, such as "debited" or "sent", always
+ *    goes to the unknown queue, even when it also has advert wording such as "click" or "offer"
+ *    (CLAUDE.md rule 5: lose nothing). It need not name an account: many alerts, such as
+ *    Federal Bank's UPI alerts, do not.
  *
  * Parsing is pure: no clock, no database, no Android. The same SMS always gives the same result.
  */
@@ -33,7 +35,7 @@ class SmsParser(private val sets: List<TemplateSet> = TemplateSets.all) {
             return SmsOutcome.Recognised(bank, set.id, template.name, set.version, message)
         }
 
-        val advert = PromotionDetector.isPromotion(sms) && !TransactionLikeness.looksLikeBankTransaction(sms.text)
+        val advert = PromotionDetector.isPromotion(sms) && !TransactionLikeness.mentionsMoneyMoved(sms.text)
         return if (advert) SmsOutcome.Promotion(bank) else SmsOutcome.Unknown(bank)
     }
 

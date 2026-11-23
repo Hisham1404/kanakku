@@ -14,5 +14,6 @@ object TemplateSets {
         SliceCardTemplates,
         SliceBankTemplates,
         JupiterEdgeCardTemplates,
+        FederalBankTemplates,
     )
 }

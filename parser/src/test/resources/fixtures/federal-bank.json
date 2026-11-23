@@ -1,0 +1,234 @@
+{
+  "synthetic": true,
+  "note": "Made-up messages in the shape of real Federal Bank alerts for an old savings account that Kanakku does not track, so every money message is a notice, never a transaction. Names, amounts, references, UPI IDs, merchants and phone numbers are invented.",
+  "cases": [
+    {
+      "name": "UPI payment to a UPI ID, amount with paise, no account named",
+      "sender": "VM-FEDBNK-S",
+      "body": "Rs 412.50 debited via UPI on 14-05-2024 18:22:41 to VPA rohan.m@okicici.Ref No 413512398765.Small txns?Use UPI Lite!-Federal Bank",
+      "expect": {
+        "outcome": "recognised",
+        "template": "upi-debit",
+        "notice": { "type": "UNTRACKED_ACCOUNT", "amountPaise": 41250 }
+      }
+    },
+    {
+      "name": "UPI payment written 'from your A/c', amount with a thousands comma",
+      "sender": "AX-FEDBNK-S",
+      "body": "Rs 1,250.00 debited from your A/c via UPI on 02-09-2023 09:41:07 to VPA mangomart@ybl.Ref No 324512398766.Small txns?Use UPI Lite!-Federal Bank",
+      "expect": {
+        "outcome": "recognised",
+        "template": "upi-debit",
+        "notice": { "type": "UNTRACKED_ACCOUNT", "amountPaise": 125000 }
+      }
+    },
+    {
+      "name": "UPI payment written 'using UPI ... and VPA ... credited'",
+      "sender": "VM-FEDBNK-S",
+      "body": "Rs 2500.00 debited from your A/c using UPI on 14-05-2024 18:22:41 and VPA tanvi.n@oksbi credited (UPI Ref No 413512398767)-Federal Bank",
+      "expect": {
+        "outcome": "recognised",
+        "template": "upi-debit-using",
+        "notice": { "type": "UNTRACKED_ACCOUNT", "amountPaise": 250000 }
+      }
+    },
+    {
+      "name": "UPI payment written 'using UPI ... to VPA ... -', amount without paise",
+      "sender": "JD-FEDBNK",
+      "body": "Rs 640 debited from your A/c using UPI on 21-03-2025 13:05:44 to VPA riversidecafe@ybl - (UPI Ref No 508012398768)-Federal Bank",
+      "expect": {
+        "outcome": "recognised",
+        "template": "upi-debit-using",
+        "notice": { "type": "UNTRACKED_ACCOUNT", "amountPaise": 64000 }
+      }
+    },
+    {
+      "name": "UPI payment that names the account, whose balance is not read as the amount",
+      "sender": "VM-FEDBNK-S",
+      "body": "Debited Rs 1200.00 from a/c X3321 on 14Nov24 10:15 via UPI to TANVI NAIDU. Ref 431912398769.Bal Rs 5400. Not you?Call 18000000000 -Federal Bank",
+      "expect": {
+        "outcome": "recognised",
+        "template": "upi-debit-from-account",
+        "notice": { "type": "UNTRACKED_ACCOUNT", "accountDigits": "3321", "amountPaise": 120000 }
+      }
+    },
+    {
+      "name": "UPI money sent to a person",
+      "sender": "VK-FEDBNK-S",
+      "body": "Rs 75.00 sent via UPI on 14-05-2024 at 18:22:41 to KAVYA VERMA.Ref:413512398770.Not you? Call 18000000000/SMS BLOCKUPI to 90000 00000 -Federal Bank",
+      "expect": {
+        "outcome": "recognised",
+        "template": "upi-sent",
+        "notice": { "type": "UNTRACKED_ACCOUNT", "amountPaise": 7500 }
+      }
+    },
+    {
+      "name": "online debit card payment, 'Rs.' with no paise, the card's digits kept",
+      "sender": "VM-FEDBNK-S",
+      "body": "Rs.1850 debited by ECOM Txn using your card XX4417 at HILLTOPBOOKS on 12OCT2024 11:05:09.BAL-Rs.2.50.Call 9000000000,if not done by you-Federal Bank",
+      "expect": {
+        "outcome": "recognised",
+        "template": "card-online-payment",
+        "notice": { "type": "UNTRACKED_ACCOUNT", "accountDigits": "4417", "amountPaise": 185000 }
+      }
+    },
+    {
+      "name": "online debit card payment, 'Rs.' with a thousands comma",
+      "sender": "AX-FEDBNK-S",
+      "body": "Rs.12,500 debited by ECOM Txn using your card XX4417 at NIMBUS CLOUD on 03JUL2025 22:14:51.BAL-Rs.1,020.75.Call 9000000000,if not done by you-Federal Bank",
+      "expect": {
+        "outcome": "recognised",
+        "template": "card-online-payment",
+        "notice": { "type": "UNTRACKED_ACCOUNT", "accountDigits": "4417", "amountPaise": 1250000 }
+      }
+    },
+    {
+      "name": "IMPS money received into the account",
+      "sender": "VM-FEDBNK-S",
+      "body": "Rs 20.00 credited to your A/c XX3321 via IMPS on 03SEP2025 09:12:44 IMPS Ref no 524612398771 Bal:Rs 22.50 -Federal Bank",
+      "expect": {
+        "outcome": "recognised",
+        "template": "imps-credit",
+        "notice": { "type": "UNTRACKED_ACCOUNT", "accountDigits": "3321", "amountPaise": 2000 }
+      }
+    },
+    {
+      "name": "autopay mandate ran, so money left the account",
+      "sender": "VM-FEDBNK-S",
+      "body": "Dear Customer, Your mandate with ref no- 9f8e7d6c5b4a39281706f5e4d3c2b1a0@okaxis registered against CloudBox for Rs 130.00 successfully executed on 01-04-2024 10:00:05. TXN Ref No -409212398772- Federal Bank",
+      "expect": {
+        "outcome": "recognised",
+        "template": "mandate-executed",
+        "notice": { "type": "UNTRACKED_ACCOUNT", "amountPaise": 13000 }
+      }
+    },
+    {
+      "name": "autopay mandate set up, the amount is the most each payment may take",
+      "sender": "VM-FEDBNK-S",
+      "body": "Dear Customer, You have successfully created a mandate on CloudBox for a ASPRESENTED frequency starting from 01-03-2024 for a maximum amount of Rs 1500.00 Mandate Ref No- 9f8e7d6c5b4a39281706f5e4d3c2b1a0@okaxis - Federal Bank",
+      "expect": {
+        "outcome": "recognised",
+        "template": "mandate-created",
+        "notice": { "type": "MANDATE", "amountPaise": 150000 }
+      }
+    },
+    {
+      "name": "fixed deposit about to mature, with the deposit's own digits",
+      "sender": "VM-FEDBNK-S",
+      "body": "Dear Customer, Your Deposit A/c XX7781 for Rs.5000 will mature on 15DEC2024. Use FedMobile/FedNet to open deposits at your convenience-Federal Bank",
+      "expect": {
+        "outcome": "recognised",
+        "template": "deposit-maturity",
+        "notice": { "type": "ACCOUNT_SERVICE", "accountDigits": "7781", "amountPaise": 500000 }
+      }
+    },
+    {
+      "name": "debit card turned off, a notice even though it says enjoy",
+      "sender": "VM-FEDBNK-S",
+      "body": "Your debit card xx4417 is turned OFF. Enable it anytime using FedMobile/FedNet and enjoy unlimited transactions and reward points -Federal Bank",
+      "expect": {
+        "outcome": "recognised",
+        "template": "debit-card-settings",
+        "notice": { "type": "CARD_SETTINGS", "accountDigits": "4417" }
+      }
+    },
+    {
+      "name": "debit card ready for use, a notice even though it says enjoy",
+      "sender": "AX-FEDBNK-S",
+      "body": "Hi, your debit card xx4417 is now ready for use. Enjoy reward points on every non-ATM transaction -Federal Bank",
+      "expect": {
+        "outcome": "recognised",
+        "template": "debit-card-settings",
+        "notice": { "type": "CARD_SETTINGS", "accountDigits": "4417" }
+      }
+    },
+    {
+      "name": "inactive account warning, a notice with the digits of the account it names",
+      "sender": "VM-FEDBNK-S",
+      "body": "Hi, your account XX6604 has been inactive for a while, please initiate transactions before 20MAR2026 to enjoy seamless banking experience - Federal Bank",
+      "expect": {
+        "outcome": "recognised",
+        "template": "account-inactive",
+        "notice": { "type": "ACCOUNT_SERVICE", "accountDigits": "6604" }
+      }
+    },
+    {
+      "name": "periodic KYC due, which warns of debit restrictions but moves no money",
+      "sender": "VM-FEDBNK-S",
+      "body": "Dear Meera Nair, periodic KYC updation in your accounts under the Customer ID 100000001 falls due on 30-06-2025. Kindly submit KYC documents through FedNet/Website or contact your branch to update your latest profile/address at the earliest to avoid debit restrictions in your account. -Federal Bank.",
+      "expect": {
+        "outcome": "recognised",
+        "template": "account-service",
+        "notice": { "type": "ACCOUNT_SERVICE" }
+      }
+    },
+    {
+      "name": "online transactions suspended until KYC is updated",
+      "sender": "VM-FEDBNK-S",
+      "body": "Dear Rohan Mehra, your customer ID is due for KYC updation. Hence, your online transactions have been temporarily suspended. Please update your KYC immediately via our website or visit your nearest branch with valid documents. - Federal Bank",
+      "expect": {
+        "outcome": "recognised",
+        "template": "account-service",
+        "notice": { "type": "ACCOUNT_SERVICE" }
+      }
+    },
+    {
+      "name": "KYC record registered with the Central KYC Registry",
+      "sender": "VM-FEDBNK-S",
+      "body": "Dear Kavya Verma, your KYC record bearing no. 10012345678901 is registered with Central KYC Registry by us -Federal Bank",
+      "expect": {
+        "outcome": "recognised",
+        "template": "account-service",
+        "notice": { "type": "ACCOUNT_SERVICE" }
+      }
+    },
+    {
+      "name": "FedMobile registration, which mentions an OTP but carries no code",
+      "sender": "VM-FEDBNK-S",
+      "body": "Dear Customer, your FedMobile registration has been initiated. If not initiated by you, please call 18000000000. Please do not share your card details/OTP/CVV to anyone -Federal Bank",
+      "expect": {
+        "outcome": "recognised",
+        "template": "account-service",
+        "notice": { "type": "ACCOUNT_SERVICE" }
+      }
+    },
+    {
+      "name": "reminder that account transactions must match the reported income",
+      "sender": "VM-FEDBNK-S",
+      "body": "Dear Customer, for unrestricted banking, account transactions must match your reported profile and income. Update your income in case of mismatch - Federal Bank",
+      "expect": {
+        "outcome": "recognised",
+        "template": "account-service",
+        "notice": { "type": "ACCOUNT_SERVICE" }
+      }
+    },
+    {
+      "name": "service message with no money in it",
+      "sender": "VM-FEDBNK-S",
+      "body": "Dear Customer, your registered email ID has been updated as per your request. If not done by you, please call 18000000000 -Federal Bank",
+      "expect": {
+        "outcome": "recognised",
+        "template": "service-notice",
+        "notice": { "type": "OTHER" }
+      }
+    },
+    {
+      "name": "advert from Federal Bank stays an advert",
+      "sender": "VM-FEDBNK-S",
+      "body": "Open a Fixed Deposit on FedMobile in a few taps and earn up to 7.40% p.a. Invest now! T&C apply -Federal Bank",
+      "expect": { "outcome": "promotion", "bank": "FEDERAL" }
+    },
+    {
+      "name": "cash withdrawal no template reads goes to the unknown queue",
+      "sender": "VM-FEDBNK-S",
+      "body": "Rs 2,000.00 withdrawn at ATM from your A/c XX3321 on 14-05-2024 11:20:05. Bal Rs 3,400.50 -Federal Bank",
+      "expect": { "outcome": "unknown", "bank": "FEDERAL" }
+    },
+    {
+      "name": "money alert in a new wording goes to the unknown queue, even with an advert word and no account",
+      "sender": "VM-FEDBNK-S",
+      "body": "Rs 85.00 debited via UPI Lite on 03-06-2024 08:15:02 to VPA tanvi.n@oksbi. Enjoy faster payments!-Federal Bank",
+      "expect": { "outcome": "unknown", "bank": "FEDERAL" }
+    }
+  ]
+}

@@ -1,11 +1,17 @@
 package io.github.hisham1404.kanakku.parser
 
-/** The banks and card issuers Kanakku has templates for. */
+/**
+ * The banks and card issuers Kanakku has templates for.
+ *
+ * [FEDERAL] is the odd one out: it is an old Federal Bank savings account that Kanakku reads
+ * but does not track. Its messages are kept as notices, so they never reach the ledger.
+ */
 enum class Bank(val displayName: String) {
     ICICI("ICICI Bank"),
     SBI("State Bank of India"),
     SLICE("slice"),
     JUPITER_EDGE("Jupiter Edge+ (CSB Bank)"),
+    FEDERAL("Federal Bank"),
 }
 
 /**
@@ -23,7 +29,18 @@ object SenderIds {
     private val BARE = Regex("""^([A-Z0-9]{6})(?:-([A-Z]))?$""")
     private val PHONE = Regex("""^\+?\d{10,13}$""")
 
-    /** The headers each bank sends from. Checked against the real inbox in November 2026. */
+    /**
+     * The headers each bank sends from. Checked against the real inbox in November 2026.
+     *
+     * Federal Bank's OTP header, FEDOTP, is left out on purpose. It sends nothing but OTPs.
+     * A message from a bank header that no template reads goes to the unknown queue and is
+     * stored, so if FEDOTP were a bank header, an OTP that [OtpDetector] missed would be
+     * stored too (CLAUDE.md rule 5). From a sender that is not a bank, such a message is
+     * dropped, unless it reads like money moving in an account.
+     *
+     * ICICIO and SBIOTP below also send only OTPs on the real inbox, yet are still bank
+     * headers. Taking them out too would be a separate change, not made yet.
+     */
     private val HEADERS: Map<String, Bank> = buildMap {
         listOf("ICICIT", "ICICIB", "ICICIO").forEach { put(it, Bank.ICICI) }
         listOf(
@@ -32,6 +49,7 @@ object SenderIds {
         ).forEach { put(it, Bank.SBI) }
         listOf("SLCBNK", "SLCEIT").forEach { put(it, Bank.SLICE) }
         listOf("JTEDGE", "CSBBNK", "ONJPTR", "MYJPTR", "JUPTER").forEach { put(it, Bank.JUPITER_EDGE) }
+        put("FEDBNK", Bank.FEDERAL)
     }
 
     /** The six-character header, for example "SBIUPI" from "VM-SBIUPI-S". Null for phone numbers. */

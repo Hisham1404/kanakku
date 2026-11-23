@@ -21,6 +21,18 @@ object OtpDetector {
         RegexOption.IGNORE_CASE,
     )
 
+    /**
+     * "123456- Please use this OTP for accessing the portal", "123456: OTP for MyShop login",
+     * "Dear Customer, 123456 – your verification code". The code comes first, after a greeting
+     * at most, then a dash or colon, then OTP wording within a few words. The dash can be a
+     * hyphen (-), an en dash (–) or an em dash (—). No real transaction alert starts like this
+     * (checked on the real inbox in November 2026).
+     */
+    private val CODE_DASH_FIRST = Regex(
+        """^(?:<#>\s*)?(?:(?:dear|hi|hey)\b[^,]{0,30},\s*)?\d{4,8}\s?[:–—-]\s?(?:[\w&.-]+ ){0,5}?$CODE_WORDS\b""",
+        RegexOption.IGNORE_CASE,
+    )
+
     /** "Your OTP is 123456", "OTP for online purchase of Rs. 99.00 at X thru card 4xxx is 123456" */
     private val CODE_AFTER = Regex(
         """\b$CODE_WORDS\b.{0,160}?\bis\s*:?\s*(?<![\d,.])\d{4,8}(?![\d.,]\d)""",
@@ -50,7 +62,7 @@ object OtpDetector {
     )
 
     fun isOtp(text: String): Boolean {
-        if (CODE_FIRST.containsMatchIn(text) || USE_AS.containsMatchIn(text)) return true
+        if (CODE_FIRST.containsMatchIn(text) || CODE_DASH_FIRST.containsMatchIn(text) || USE_AS.containsMatchIn(text)) return true
         if (ONE_TIME_PIN.containsMatchIn(text) && !MONEY_MOVED.containsMatchIn(text)) return true
         val looseMatch = CODE_AFTER.containsMatchIn(text) || CODE_NEXT.containsMatchIn(text)
         return looseMatch && !MONEY_MOVED.containsMatchIn(text)
@@ -59,7 +71,7 @@ object OtpDetector {
 
 /**
  * Finds bank adverts. It runs only after every template has failed, and [SmsParser] still sends
- * a message that reads like money moving in an account to the unknown queue, so a real
+ * a message that names an amount and a word for money moving to the unknown queue, so a real
  * transaction is never thrown away as an advert.
  */
 object PromotionDetector {
@@ -77,6 +89,9 @@ object PromotionDetector {
  * The safety net for senders Kanakku has no templates for, such as a bank you used years
  * ago. A message that clearly reports money moving in an account goes to the unknown
  * queue instead of being dropped.
+ *
+ * [mentionsMoneyMoved] is the looser check [SmsParser] uses for messages from our own banks.
+ * Those are known to come from a bank, and many of their alerts name no account.
  */
 object TransactionLikeness {
     private val MOVED = Regex(
@@ -89,6 +104,9 @@ object TransactionLikeness {
         RegexOption.IGNORE_CASE,
     )
 
-    fun looksLikeBankTransaction(text: String): Boolean =
-        MOVED.containsMatchIn(text) && AMOUNT.containsMatchIn(text) && ACCOUNT.containsMatchIn(text)
+    /** An amount, a word for money moving and masked account or card digits: "Rs 250.00 debited from A/c XX1234". */
+    fun looksLikeBankTransaction(text: String): Boolean = mentionsMoneyMoved(text) && ACCOUNT.containsMatchIn(text)
+
+    /** An amount and a word for money moving, with or without an account: "Rs 412.50 debited via UPI". */
+    fun mentionsMoneyMoved(text: String): Boolean = MOVED.containsMatchIn(text) && AMOUNT.containsMatchIn(text)
 }

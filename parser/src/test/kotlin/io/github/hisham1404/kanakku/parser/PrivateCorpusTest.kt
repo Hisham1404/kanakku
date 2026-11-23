@@ -16,8 +16,9 @@ import kotlin.test.assertTrue
  * It fails when a parsed number cannot be traced back to the SMS text: an amount, balance,
  * account digits or reference that is not in the message, or a date far from the day the
  * SMS arrived (CLAUDE.md rule 3). It also writes private/reports/parser-coverage.md, which
- * shows how many messages each template reads and which shapes no template reads yet.
- * Digits in the report and in failure messages are masked as 9.
+ * shows how many messages each template reads, up to two digit-masked examples of each, and
+ * which shapes no template reads yet. Digits in the report and in failure messages are
+ * masked as 9; names, UPI IDs and merchants in the examples are not.
  */
 class PrivateCorpusTest {
     @Serializable
@@ -115,6 +116,8 @@ class PrivateCorpusTest {
 private class CoverageReport {
     private val byBank = sortedMapOf<String, MutableMap<String, Int>>()
     private val byTemplate = sortedMapOf<String, Int>()
+    /** Up to [EXAMPLES_PER_TEMPLATE] masked messages each template read, so a reviewer can see what it matched. */
+    private val templateExamples = mutableMapOf<String, MutableList<String>>()
     private val unknownShapes = mutableMapOf<String, Shape>()
     private val otpWordsKept = mutableListOf<String>()
     val problems = mutableListOf<String>()
@@ -136,7 +139,13 @@ private class CoverageReport {
             is SmsOutcome.Unknown -> "UNKNOWN"
         }
         byBank.getOrPut(bank) { sortedMapOf() }.merge(label, 1, Int::plus)
-        if (outcome is SmsOutcome.Recognised) byTemplate.merge("${outcome.templateSet}/${outcome.template}", 1, Int::plus)
+        if (outcome is SmsOutcome.Recognised) {
+            val template = "${outcome.templateSet}/${outcome.template}"
+            byTemplate.merge(template, 1, Int::plus)
+            val examples = templateExamples.getOrPut(template) { mutableListOf() }
+            val example = mask(sms.text).take(220)
+            if (examples.size < EXAMPLES_PER_TEMPLATE && example !in examples) examples += example
+        }
         if (outcome is SmsOutcome.Unknown) {
             val key = bank + " | " + shapeKey(sms.text)
             unknownShapes.getOrPut(key) { Shape(bank, 0, mask(sms.text).take(320)) }.count++
@@ -166,7 +175,10 @@ private class CoverageReport {
             appendLine()
             appendLine("## Messages read by each template")
             appendLine()
-            byTemplate.forEach { (template, count) -> appendLine("- $template: $count") }
+            byTemplate.forEach { (template, count) ->
+                appendLine("- $template: $count")
+                templateExamples[template].orEmpty().forEach { appendLine("    - $it") }
+            }
             appendLine()
             appendLine("## Problems (${problems.size})")
             appendLine()
@@ -187,6 +199,8 @@ private class CoverageReport {
     }
 
     private companion object {
+        const val EXAMPLES_PER_TEMPLATE = 2
+
         val OTP_WORDS = Regex("""\b(?:otp|one[- ]time password|verification code|passcode)\b""", RegexOption.IGNORE_CASE)
 
         fun mask(text: String) = text.replace(Regex("""\d"""), "9")
