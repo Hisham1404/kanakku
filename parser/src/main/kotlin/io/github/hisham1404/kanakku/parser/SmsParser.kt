@@ -1,0 +1,39 @@
+package io.github.hisham1404.kanakku.parser
+
+import io.github.hisham1404.kanakku.parser.templates.TemplateSets
+
+/**
+ * Decides what one SMS is. The steps, in order:
+ *
+ * 1. An OTP or verification code, from any sender, is [SmsOutcome.Otp] and is never stored.
+ * 2. A sender that is not one of our banks is [SmsOutcome.NotFinancial], unless the text
+ *    clearly reports money moving in an account, which makes it [SmsOutcome.Unknown].
+ * 3. Each template set for that bank tries the message in turn.
+ * 4. Anything left is an advert ([SmsOutcome.Promotion]) or goes to the unknown queue.
+ *
+ * Parsing is pure: no clock, no database, no Android. The same SMS always gives the same result.
+ */
+class SmsParser(private val sets: List<TemplateSet> = TemplateSets.all) {
+
+    fun parse(sms: Sms): SmsOutcome {
+        if (OtpDetector.isOtp(sms.text)) return SmsOutcome.Otp
+
+        val bank = SenderIds.bankOf(sms.sender)
+        if (bank == null) {
+            val looksLikeMoney = !SenderIds.isPhoneNumber(sms.sender) &&
+                TransactionLikeness.looksLikeBankTransaction(sms.text)
+            return if (looksLikeMoney) SmsOutcome.Unknown(bank = null) else SmsOutcome.NotFinancial
+        }
+
+        for (set in sets) {
+            if (set.bank != bank) continue
+            val (template, message) = set.recognise(sms) ?: continue
+            return SmsOutcome.Recognised(bank, set.id, template.name, set.version, message)
+        }
+
+        return if (PromotionDetector.isPromotion(sms)) SmsOutcome.Promotion(bank) else SmsOutcome.Unknown(bank)
+    }
+
+    /** The version of each template set, keyed by its id. The app re-reads messages parsed by an older version. */
+    fun versions(): Map<String, Int> = sets.associate { it.id to it.version }
+}

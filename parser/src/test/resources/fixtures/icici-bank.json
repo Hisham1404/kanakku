@@ -1,0 +1,295 @@
+{
+  "synthetic": true,
+  "note": "Made-up messages in the shape of real ICICI Bank savings account alerts. Names, amounts, references and phone numbers are invented.",
+  "cases": [
+    {
+      "name": "UPI payment to a person",
+      "sender": "AX-ICICIT-S",
+      "receivedAt": "2026-11-21T10:15:00+05:30",
+      "body": "ICICI Bank Acct XX512 debited for Rs 1,240.00 on 21-Nov-26; ARJUN VERMA credited. UPI:604512398765. Call 1800000000 for dispute. SMS BLOCK 512 to 9000000000.",
+      "expect": {
+        "outcome": "recognised",
+        "template": "upi-debit",
+        "transaction": {
+          "instrument": "BANK_ACCOUNT", "accountDigits": "512", "amountPaise": 124000,
+          "direction": "DEBIT", "channel": "UPI", "counterparty": "ARJUN VERMA",
+          "reference": "604512398765", "date": "2026-11-21"
+        }
+      }
+    },
+    {
+      "name": "UPI payment where the payee is shown as a UPI ID",
+      "sender": "AX-ICICIT-S",
+      "receivedAt": "2026-11-20T08:00:00+05:30",
+      "body": "ICICI Bank Acct XX512 debited for Rs 60.00 on 20-Nov-26; hilltopbooks@okicici credited. UPI:604512398766. Call 1800000000 for dispute. SMS BLOCK 512 to 9000000000.",
+      "expect": {
+        "outcome": "recognised",
+        "template": "upi-debit",
+        "transaction": {
+          "instrument": "BANK_ACCOUNT", "accountDigits": "512", "amountPaise": 6000,
+          "direction": "DEBIT", "channel": "UPI", "counterparty": "hilltopbooks@okicici",
+          "vpa": "hilltopbooks@okicici", "reference": "604512398766", "date": "2026-11-20"
+        }
+      }
+    },
+    {
+      "name": "UPI transfer to an account number",
+      "sender": "JX-ICICIT-S",
+      "receivedAt": "2026-10-20T17:45:00+05:30",
+      "body": "ICICI Bank Acct XXX512 debited with INR 25,000.00 on 20-Oct-26. Acct XXX778 credited.UPI:604512398767.Call 1800000000 for dispute or SMS BLOCK 512 to 9000000000",
+      "expect": {
+        "outcome": "recognised",
+        "template": "upi-to-account",
+        "transaction": {
+          "instrument": "BANK_ACCOUNT", "accountDigits": "512", "amountPaise": 2500000,
+          "direction": "DEBIT", "channel": "UPI", "counterparty": "XXX778",
+          "reference": "604512398767", "date": "2026-10-20", "hints": ["COUNTERPARTY_IS_ACCOUNT"]
+        }
+      }
+    },
+    {
+      "name": "UPI money received from a person",
+      "sender": "AD-ICICIT-S",
+      "body": "Dear Customer, Acct XX512 is credited with Rs 3,000.00 on 21-Nov-26 from KAVYA REDDY. UPI:604512398768-ICICI Bank.",
+      "expect": {
+        "outcome": "recognised",
+        "template": "upi-credit",
+        "transaction": {
+          "instrument": "BANK_ACCOUNT", "accountDigits": "512", "amountPaise": 300000,
+          "direction": "CREDIT", "channel": "UPI", "counterparty": "KAVYA REDDY",
+          "reference": "604512398768", "date": "2026-11-21"
+        }
+      }
+    },
+    {
+      "name": "failed UPI payment reversed",
+      "sender": "AD-ICICIT-S",
+      "body": "Dear Customer, your ICICI Bank Account XXX512 has been credited with Rs 49.00 on 21-Nov-26 as reversal of transaction with UPI: 604512398769.",
+      "expect": {
+        "outcome": "recognised",
+        "template": "upi-reversal",
+        "transaction": {
+          "instrument": "BANK_ACCOUNT", "accountDigits": "512", "amountPaise": 4900,
+          "direction": "CREDIT", "channel": "UPI", "reference": "604512398769",
+          "date": "2026-11-21", "hints": ["REVERSAL"]
+        }
+      }
+    },
+    {
+      "name": "salary credited",
+      "sender": "JX-ICICIT-S",
+      "receivedAt": "2026-09-30T14:00:00+05:30",
+      "body": "ICICI Bank Acc XX512 is credited with salary of Rs. 85,000.00 on 30-Sep-26. Info: INF*INFT*123456. The Avl Bal Rs. 1,02,000.00.",
+      "expect": {
+        "outcome": "recognised",
+        "template": "salary-credit",
+        "transaction": {
+          "instrument": "BANK_ACCOUNT", "accountDigits": "512", "amountPaise": 8500000,
+          "direction": "CREDIT", "channel": "NETBANKING", "counterparty": "INF*INFT*123456",
+          "date": "2026-09-30", "balancePaise": 10200000, "hints": ["SALARY"]
+        }
+      }
+    },
+    {
+      "name": "bill paid through net banking, Info code and balance",
+      "sender": "JX-ICICIT-S",
+      "receivedAt": "2026-11-18T12:00:00+05:30",
+      "body": "ICICI Bank Acc XX512 debited Rs. 2,150.00 on 18-Nov-26 InfoBIL*INFT*AB12.Avl Bal Rs. 40,120.55.To dispute call 1800000000 or SMS BLOCK 512 to 9000000000",
+      "expect": {
+        "outcome": "recognised",
+        "template": "debit-with-info",
+        "transaction": {
+          "instrument": "BANK_ACCOUNT", "accountDigits": "512", "amountPaise": 215000,
+          "direction": "DEBIT", "channel": "NETBANKING", "counterparty": "BIL*INFT*AB12",
+          "date": "2026-11-18", "balancePaise": 4012055
+        }
+      }
+    },
+    {
+      "name": "ATM cash withdrawal, no Info label and 'Avb Bal'",
+      "sender": "JX-ICICIT-S",
+      "receivedAt": "2026-09-09T19:00:00+05:30",
+      "body": "ICICI Bank Acc XX512 debited Rs. 2,000.00 on 09-Sep-26 NFS*CASH WDL*. Avb Bal Rs. 6,120.55. To dispute Call 1800000000 or SMS BLOCK 512 to 9000000000 .",
+      "expect": {
+        "outcome": "recognised",
+        "template": "debit-with-info",
+        "transaction": {
+          "instrument": "BANK_ACCOUNT", "accountDigits": "512", "amountPaise": 200000,
+          "direction": "DEBIT", "channel": "ATM", "counterparty": "NFS*CASH WDL*",
+          "date": "2026-09-09", "balancePaise": 612055, "hints": ["ATM_WITHDRAWAL"]
+        }
+      }
+    },
+    {
+      "name": "money received through net banking, Info code and balance",
+      "sender": "AX-ICICIT-S",
+      "receivedAt": "2026-11-19T12:00:00+05:30",
+      "body": "ICICI Bank Account XX512 credited:Rs. 12,000.00 on 19-Nov-26. Info INF*INFT*123456789012*Rent*. Available Balance is Rs. 52,120.55.",
+      "expect": {
+        "outcome": "recognised",
+        "template": "credit-with-info",
+        "transaction": {
+          "instrument": "BANK_ACCOUNT", "accountDigits": "512", "amountPaise": 1200000,
+          "direction": "CREDIT", "channel": "NETBANKING", "counterparty": "INF*INFT*123456789012*Rent*",
+          "date": "2026-11-19", "balancePaise": 5212055
+        }
+      }
+    },
+    {
+      "name": "UPI AutoPay debit, savings account wording",
+      "sender": "AD-ICICIT-S",
+      "receivedAt": "2026-09-14T06:30:00+05:30",
+      "body": "Rs 199.00 debited from ICICI Bank Savings Account XX512 on 14-Sep-26 towards NimbusCloud for UPI Mandate AutoPay Retrieval Ref No.604512398772",
+      "expect": {
+        "outcome": "recognised",
+        "template": "autopay-debit",
+        "transaction": {
+          "instrument": "BANK_ACCOUNT", "accountDigits": "512", "amountPaise": 19900,
+          "direction": "DEBIT", "channel": "UPI", "counterparty": "NimbusCloud",
+          "reference": "604512398772", "date": "2026-09-14", "hints": ["AUTOPAY"]
+        }
+      }
+    },
+    {
+      "name": "UPI AutoPay debit, short wording",
+      "sender": "AD-ICICIT-S",
+      "receivedAt": "2026-11-14T06:30:00+05:30",
+      "body": "Rs 199.00 successfully debited from ICICI Bank XX512 on 14-Nov-26 towards NimbusCloud via UPI AutoPay mandate . RRN: 604512398773",
+      "expect": {
+        "outcome": "recognised",
+        "template": "autopay-debit",
+        "transaction": {
+          "instrument": "BANK_ACCOUNT", "accountDigits": "512", "amountPaise": 19900,
+          "direction": "DEBIT", "channel": "UPI", "counterparty": "NimbusCloud",
+          "reference": "604512398773", "date": "2026-11-14", "hints": ["AUTOPAY"]
+        }
+      }
+    },
+    {
+      "name": "debit card payment, merchant written after the date",
+      "sender": "JX-ICICIT-S",
+      "receivedAt": "2026-10-14T20:00:00+05:30",
+      "body": "Rs. 149.00 debited from ICICI Bank Acc XX512 on 14-Oct-26 VSI*HILLTOPBOOKS. Bal Rs. 8,120.00. If not you call 1800000000",
+      "expect": {
+        "outcome": "recognised",
+        "template": "debit-from-account",
+        "transaction": {
+          "instrument": "BANK_ACCOUNT", "accountDigits": "512", "amountPaise": 14900,
+          "direction": "DEBIT", "channel": "CARD", "counterparty": "VSI*HILLTOPBOOKS",
+          "date": "2026-10-14", "balancePaise": 812000
+        }
+      }
+    },
+    {
+      "name": "debit card payment declined",
+      "sender": "BG-ICICIT-S",
+      "body": "Transaction of INR 1,500.00 on your ICICI Bank Debit Card XX7788 was declined due to incorrect PIN. Visit the iMobile app to set a new PIN.",
+      "expect": {
+        "outcome": "recognised",
+        "template": "declined",
+        "declined": { "instrument": "DEBIT_CARD", "accountDigits": "7788", "amountPaise": 150000, "reason": "incorrect PIN" }
+      }
+    },
+    {
+      "name": "credit card payment declined because online use is switched off",
+      "sender": "VM-ICICIT-S",
+      "body": "Rs 1,250.00 transaction is declined, as domestic online transaction for ICICI Bank Credit Card XX4001 is disabled. Enable it in the iMobile app.",
+      "expect": {
+        "outcome": "recognised",
+        "template": "declined-disabled",
+        "declined": { "instrument": "CREDIT_CARD", "accountDigits": "4001", "amountPaise": 125000, "reason": "domestic online transaction" }
+      }
+    },
+    {
+      "name": "debit card payment declined because card use is switched off",
+      "sender": "VA-ICICIT-S",
+      "body": "Txn of INR 1,250.00 was declined as domestic/international transactions are disabled on your ICICI Bank Debit Card XX7788. Enable them in the iMobile app.",
+      "expect": {
+        "outcome": "recognised",
+        "template": "declined-disabled",
+        "declined": {
+          "instrument": "DEBIT_CARD", "accountDigits": "7788", "amountPaise": 125000,
+          "reason": "domestic/international transactions are disabled"
+        }
+      }
+    },
+    {
+      "name": "one-time payment scheduled for later",
+      "sender": "JX-ICICIT-S",
+      "body": "A One-time payment of Rs 4,500.00 has been successfully scheduled to on 10-May-2026-ICICI Bank.",
+      "expect": {
+        "outcome": "recognised",
+        "template": "payment-scheduled",
+        "notice": { "type": "MANDATE", "amountPaise": 450000 }
+      }
+    },
+    {
+      "name": "UPI AutoPay mandate created",
+      "sender": "AX-ICICIT-S",
+      "body": "Your AutoPay mandate with ASPRESENTED is successfully created towards NimbusCloud from 20-Nov-26 to 20-Nov-31 for Rs 2000.00, RRN 604512398770-ICICI Bank.",
+      "expect": {
+        "outcome": "recognised",
+        "template": "autopay-mandate",
+        "notice": { "type": "MANDATE", "amountPaise": 200000 }
+      }
+    },
+    {
+      "name": "UPI AutoPay mandate revoked",
+      "sender": "AD-ICICIT-S",
+      "body": "Dear Customer, your AutoPay mandate is successfully revoked towards NimbusCloud for Rs 2000.00, RRN 604512398771-ICICI Bank.",
+      "expect": {
+        "outcome": "recognised",
+        "template": "autopay-mandate",
+        "notice": { "type": "MANDATE", "amountPaise": 200000 }
+      }
+    },
+    {
+      "name": "UPI cooling period notice",
+      "sender": "JD-ICICIT-S",
+      "body": "Dear Customer, your cooling period limit is Rs 5000, for the first 24 hours. Do not share UPI PIN/Card details/OTP/CVV with anyone-ICICI Bank.",
+      "expect": {
+        "outcome": "recognised",
+        "template": "account-service",
+        "notice": { "type": "ACCOUNT_SERVICE" }
+      }
+    },
+    {
+      "name": "cheque book dispatched",
+      "sender": "JX-ICICIT-S",
+      "body": "Dispatched: Cheque Book for ICICI Bank Account XX512 sent by Speed Post, AWB EK246813579IN on 12-OCT-26. Track it in the iMobile app.",
+      "expect": {
+        "outcome": "recognised",
+        "template": "account-service",
+        "notice": { "type": "ACCOUNT_SERVICE" }
+      }
+    },
+    {
+      "name": "service message with no money in it",
+      "sender": "JX-ICICIT-S",
+      "body": "PAN updated for ICICI Bank Acc. Check details on iMobile Pay, Net Banking or visit any Branch.",
+      "expect": {
+        "outcome": "recognised",
+        "template": "service-notice",
+        "notice": { "type": "OTHER" }
+      }
+    },
+    {
+      "name": "OTP for a card payment is never stored",
+      "sender": "JX-ICICIO-S",
+      "body": "482913 is One-Time Password for INR 450.00 transaction towards STARLINE CINEMAS using ICICI Bank Credit Card XX4001. OTPs are SECRET. DO NOT disclose it to anyone.",
+      "expect": { "outcome": "otp" }
+    },
+    {
+      "name": "advert from a promotional sender",
+      "sender": "VM-ICICIB-P",
+      "body": "Get up to 10% cashback on fuel with your ICICI Bank Credit Card. T&C apply.",
+      "expect": { "outcome": "promotion", "bank": "ICICI" }
+    },
+    {
+      "name": "money message no template knows goes to the unknown queue",
+      "sender": "AXICICIB",
+      "body": "Dear Sir/Madam, you have made a payment of Rs. 4500.00 to CITY UNIVERSITY vide eazypay reference ID 604512398774123.",
+      "expect": { "outcome": "unknown", "bank": "ICICI" }
+    }
+  ]
+}

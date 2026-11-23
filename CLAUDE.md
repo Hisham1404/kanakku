@@ -64,8 +64,10 @@ The order of work and the gate for each phase are in the PRD section "Build plan
 
 ## Commands
 
-Fill these in once the project exists. Expected:
+Run these from the project root. Set `JAVA_HOME` to the Temurin 21 JDK in `%USERPROFILE%\.jdks\temurin-21.0.13.1` first. The Android SDK path lives in `local.properties`, which is not committed.
 
-- Build: `./gradlew :app:assembleDebug`
-- Parser tests: `./gradlew :parser:test`
-- Install on the phone over USB: `./gradlew :app:installDebug`
+- Build: `.\gradlew.bat :app:assembleDebug`
+- Parser tests: `.\gradlew.bat :parser:test`. When `private/corpus/bank-sms.jsonl` exists, this also runs the parser over the real messages, fails on any value it cannot find in its SMS, and writes `private/reports/parser-coverage.md`.
+- Install on the phone over USB: `.\gradlew.bat :app:installDebug`
+- Before every commit: `python -I -X utf8 tools/leak_check.py`. It fails if a real value from `private/` (account digits, UPI IDs, names, long numbers) is in any file Git would commit.
+- Run one Gradle build at a time. This PC has little free memory.

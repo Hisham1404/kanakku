@@ -1,0 +1,213 @@
+{
+  "synthetic": true,
+  "note": "Made-up messages in the shape of real ICICI Bank credit card alerts. Names, amounts, references and phone numbers are invented.",
+  "cases": [
+    {
+      "name": "UPI payment on the credit card",
+      "sender": "JX-ICICIT-S",
+      "receivedAt": "2026-11-21T19:42:00+05:30",
+      "body": "ICICI Bank Credit Card XX4001 debited for INR 99.00 on 21-Nov-26 for UPI-604512398765-RIVERSIDE CAFE. To dispute call 1800000000/SMS BLOCK 4001 to 9000000000",
+      "expect": {
+        "outcome": "recognised",
+        "template": "upi-on-card",
+        "transaction": {
+          "instrument": "CREDIT_CARD", "accountDigits": "4001", "amountPaise": 9900,
+          "direction": "DEBIT", "channel": "UPI", "counterparty": "RIVERSIDE CAFE",
+          "reference": "604512398765", "date": "2026-11-21"
+        }
+      }
+    },
+    {
+      "name": "UPI payment on the credit card, merchant at the very end",
+      "sender": "VM-ICICIT-S",
+      "receivedAt": "2026-11-20T09:10:00+05:30",
+      "body": "ICICI Bank Credit Card XX4001 debited for INR 250.00 on 20-Nov-26 for UPI-604512398766-MANGO MART",
+      "expect": {
+        "outcome": "recognised",
+        "template": "upi-on-card",
+        "transaction": {
+          "instrument": "CREDIT_CARD", "accountDigits": "4001", "amountPaise": 25000,
+          "direction": "DEBIT", "channel": "UPI", "counterparty": "MANGO MART",
+          "reference": "604512398766", "date": "2026-11-20"
+        }
+      }
+    },
+    {
+      "name": "card spend at a merchant, 'spent using' wording",
+      "sender": "AD-ICICIT-S",
+      "receivedAt": "2026-11-21T21:05:00+05:30",
+      "body": "INR 450.00 spent using ICICI Bank Card XX4001 on 21-Nov-26 on STARLINE CINEMAS. Avl Limit: INR 54,320.00. If not you, call 1800000000/SMS BLOCK 4001 to 9000000000",
+      "expect": {
+        "outcome": "recognised",
+        "template": "card-spend-using",
+        "transaction": {
+          "instrument": "CREDIT_CARD", "accountDigits": "4001", "amountPaise": 45000,
+          "direction": "DEBIT", "channel": "CARD", "counterparty": "STARLINE CINEMAS",
+          "date": "2026-11-21", "availableLimitPaise": 5432000
+        }
+      }
+    },
+    {
+      "name": "card spend where ICICI writes a UPI reference instead of the merchant",
+      "sender": "JD-ICICIT-S",
+      "receivedAt": "2026-08-14T13:30:00+05:30",
+      "body": "Rs 2,499.00 spent on ICICI Bank Card XX4001 on 14-Aug-26 at UPI-60451239876. Avl Lmt: Rs 51,821.00. To dispute, call 1800000000/SMS BLOCK 4001 to 9000000000",
+      "expect": {
+        "outcome": "recognised",
+        "template": "card-spend-at",
+        "transaction": {
+          "instrument": "CREDIT_CARD", "accountDigits": "4001", "amountPaise": 249900,
+          "direction": "DEBIT", "channel": "UPI", "reference": "60451239876",
+          "date": "2026-08-14", "availableLimitPaise": 5182100
+        }
+      }
+    },
+    {
+      "name": "card spend at a merchant, 'spent on ... at' wording",
+      "sender": "JD-ICICIT-S",
+      "receivedAt": "2026-11-02T18:00:00+05:30",
+      "body": "Rs 1,150.00 spent on ICICI Bank Card XX4001 on 02-Nov-26 at HILLTOP BOOKS. Avl Lmt: Rs 48,000.00. To dispute, call 1800000000",
+      "expect": {
+        "outcome": "recognised",
+        "template": "card-spend-at",
+        "transaction": {
+          "instrument": "CREDIT_CARD", "accountDigits": "4001", "amountPaise": 115000,
+          "direction": "DEBIT", "channel": "CARD", "counterparty": "HILLTOP BOOKS",
+          "date": "2026-11-02", "availableLimitPaise": 4800000
+        }
+      }
+    },
+    {
+      "name": "card spend in a foreign currency, no rupee amount given",
+      "sender": "AD-ICICIT-S",
+      "body": "USD 20.00 spent using ICICI Bank Card XX4001 on 21-Nov-26 on NIMBUS CLOUD. Avl Limit: INR 52,320.00. If not you, call 1800000000",
+      "expect": {
+        "outcome": "recognised",
+        "template": "card-spend-foreign",
+        "transaction": {
+          "instrument": "CREDIT_CARD", "accountDigits": "4001", "amountPaise": 0,
+          "direction": "DEBIT", "channel": "CARD", "counterparty": "NIMBUS CLOUD",
+          "date": "2026-11-21", "availableLimitPaise": 5232000,
+          "foreignCurrency": "USD", "foreignMinorUnits": 2000,
+          "hints": ["FOREIGN_CURRENCY", "INR_AMOUNT_MISSING"]
+        }
+      }
+    },
+    {
+      "name": "a zero-rupee charge, a merchant checking the card, is a notice",
+      "sender": "JX-ICICIT-S",
+      "body": "INR .00 spent using ICICI Bank Card XX4001 on 21-Nov-26 on NIMBUS CLOUD. Avl Limit: INR 54,320.00. If not you, call 1800000000",
+      "expect": {
+        "outcome": "recognised",
+        "template": "card-spend-using",
+        "notice": { "type": "ZERO_AMOUNT", "accountDigits": "4001", "amountPaise": 0 }
+      }
+    },
+    {
+      "name": "card bill payment received, card written as an account number",
+      "sender": "AX-ICICIT-S",
+      "receivedAt": "2026-11-05T11:20:00+05:30",
+      "body": "Dear Customer, Payment of INR 8,500.00 has been received on your ICICI Bank Credit Card Account 4xxx4001 on 05-NOV-26.Thank you.",
+      "expect": {
+        "outcome": "recognised",
+        "template": "bill-payment-received",
+        "transaction": {
+          "instrument": "CREDIT_CARD", "accountDigits": "4001", "amountPaise": 850000,
+          "direction": "CREDIT", "channel": "OTHER", "date": "2026-11-05",
+          "hints": ["CARD_BILL_PAYMENT"]
+        }
+      }
+    },
+    {
+      "name": "card bill payment received through Bharat Bill Payment System",
+      "sender": "AX-ICICIT-S",
+      "receivedAt": "2026-11-05T11:20:00+05:30",
+      "body": "Payment of Rs 8,500.00 has been received on your ICICI Bank Credit Card XX4001 through Bharat Bill Payment System on 05-NOV-26.",
+      "expect": {
+        "outcome": "recognised",
+        "template": "bill-payment-received",
+        "transaction": {
+          "instrument": "CREDIT_CARD", "accountDigits": "4001", "amountPaise": 850000,
+          "direction": "CREDIT", "channel": "OTHER", "date": "2026-11-05",
+          "hints": ["CARD_BILL_PAYMENT"]
+        }
+      }
+    },
+    {
+      "name": "refund credited to the card",
+      "sender": "JD-ICICIT-S",
+      "receivedAt": "2026-08-18T16:05:00+05:30",
+      "body": "Urban Threads refund of Rs 1,200.00 credited to ICICI Bank Credit Card XX4001 on 18-AUG-26. Revised total due Rs 20,110.00, minimum due Rs .99",
+      "expect": {
+        "outcome": "recognised",
+        "template": "refund",
+        "transaction": {
+          "instrument": "CREDIT_CARD", "accountDigits": "4001", "amountPaise": 120000,
+          "direction": "CREDIT", "channel": "CARD", "counterparty": "Urban Threads",
+          "date": "2026-08-18", "hints": ["REFUND"]
+        }
+      }
+    },
+    {
+      "name": "monthly statement with total and minimum due",
+      "sender": "AD-ICICIT-S",
+      "receivedAt": "2026-11-12T08:00:00+05:30",
+      "body": "ICICI Bank Credit Card XX4001 Statement is sent to ab**********yz@example.com. Total of Rs 12,345.00 or minimum of Rs 620.00 is due by 02-DEC-26.",
+      "expect": {
+        "outcome": "recognised",
+        "template": "statement",
+        "cardBill": { "accountDigits": "4001", "totalDuePaise": 1234500, "minimumDuePaise": 62000, "dueDate": "2026-12-02" }
+      }
+    },
+    {
+      "name": "a purchase converted into EMIs",
+      "sender": "JD-ICICIT-S",
+      "body": "Dear Customer, your transaction of Rs 24,000.00 using ICICI Bank Credit Card XX4001 has been converted into EMI on 03-11-26.",
+      "expect": {
+        "outcome": "recognised",
+        "template": "emi-conversion",
+        "notice": { "type": "EMI_CONVERSION", "accountDigits": "4001", "amountPaise": 2400000 }
+      }
+    },
+    {
+      "name": "standing instruction set up on the card",
+      "sender": "AD-ICICIT-S",
+      "body": "We have activated Standing Instruction on ICICI Bank Credit Card 4001. Merchant: NimbusCloud, Maximum Amount: INR 2000.00, Frequency: monthly, Start Date: 20/11/2026, End Date: 20/11/2031.",
+      "expect": {
+        "outcome": "recognised",
+        "template": "standing-instruction",
+        "notice": { "type": "MANDATE", "accountDigits": "4001", "amountPaise": 200000 }
+      }
+    },
+    {
+      "name": "standing instruction cancelled",
+      "sender": "AD-ICICIT-S",
+      "body": "As per your request, Standing Instruction AbCdEfGhIj on ICICI Bank Credit Card 4001 has been cancelled. Merchant: NimbusCloud, Maximum Amount: INR 2000.00, Frequency: monthly.",
+      "expect": {
+        "outcome": "recognised",
+        "template": "standing-instruction",
+        "notice": { "type": "MANDATE", "accountDigits": "4001", "amountPaise": 200000 }
+      }
+    },
+    {
+      "name": "standing instruction set up on the debit card",
+      "sender": "AD-ICICIT-S",
+      "body": "We have activated Standing Instruction on ICICI Bank Debit Card 7788. Merchant: NimbusCloud, Maximum Amount: INR 999.00, Frequency: monthly.",
+      "expect": {
+        "outcome": "recognised",
+        "template": "standing-instruction",
+        "notice": { "type": "MANDATE", "accountDigits": "7788", "amountPaise": 99900 }
+      }
+    },
+    {
+      "name": "card usage settings changed",
+      "sender": "BP-ICICIT-S",
+      "body": "We have applied Usage Settings on ICICI Bank Credit Card XX4001. Log in to iMobile Pay/Net Banking > View/Manage Card Usage.",
+      "expect": {
+        "outcome": "recognised",
+        "template": "card-service",
+        "notice": { "type": "CARD_SETTINGS" }
+      }
+    }
+  ]
+}

@@ -1,0 +1,5 @@
+# Keep line endings the same on Windows and elsewhere. The Unix wrapper script must keep LF.
+* text=auto
+gradlew text eol=lf
+*.bat text eol=crlf
+*.jar binary

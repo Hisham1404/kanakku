@@ -1,6 +1,8 @@
 # Real data never goes in Git (CLAUDE.md rule 8).
 # Real SMS samples, statements and exports belong in private/.
 private/
+# SMS backup exports dropped in the project root by mistake
+/sms-*.xml
 *.db
 *.db-shm
 *.db-wal
@@ -28,6 +30,9 @@ captures/
 
 # Claude Code personal settings
 .claude/settings.local.json
+
+# Python caches from tools/
+__pycache__/
 
 # OS files
 .DS_Store

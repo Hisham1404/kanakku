@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Compose draws the real theme. This only sets the window before Compose starts. -->
+    <style name="Theme.Kanakku" parent="android:Theme.Material.Light.NoActionBar" />
+</resources>

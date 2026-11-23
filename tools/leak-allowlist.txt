@@ -1,0 +1,9 @@
+# Public values that tools/leak_check.py may ignore, one per line, matched without case.
+# Only well-known businesses and numbers that banks print in every customer's SMS.
+# Never add a person's name, a person's UPI ID or any account or card digits.
+# Common words and national businesses that also show up as payees
+more
+store
+swiggy
+swiggy limited
+google play
