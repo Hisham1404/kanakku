@@ -35,18 +35,20 @@ class ParserRegexTest {
         // On the phone, \b is never a word boundary just before an invisible format character such
         // as a zero-width space, and it looks back past one. Neither test run can copy that, so the
         // shared code, which decides what is dropped and what is kept (the filters, NO_AMOUNT and
-        // NO_MONEY, and the pieces they paste in from Amounts and ParserRegex), uses
-        // ASCII_WORD_START and ASCII_WORD_END instead. This reads the source of every file directly
-        // in the parser folder: maxDepth(1) leaves out the template sets under templates/. Comment
-        // lines are skipped, because they may mention \b.
+        // NO_MONEY, and the pieces they paste in from Amounts and ParserRegex), and the packages
+        // built on the parser (ledger/, categories/ and any added later) use ASCII_WORD_START and
+        // ASCII_WORD_END instead. This reads the source of every .kt file under the parser folder,
+        // in any subfolder, except the template sets: onEnter returns false for the templates/
+        // folder, so walk() never goes into it. Comment lines are skipped, because they may
+        // mention \b.
         val shared = File("src/main/kotlin/io/github/hisham1404/kanakku/parser")
         assertTrue(shared.isDirectory, "Cannot find the parser sources at ${shared.absolutePath}")
-        val found = shared.walk().maxDepth(1)
+        val found = shared.walk().onEnter { it.name != "templates" }
             .filter { it.isFile && it.extension == "kt" }
             .flatMap { file ->
                 file.readLines().withIndex()
                     .filter { (_, line) -> """\b""" in line && !isComment(line) }
-                    .map { (i, line) -> "${file.name}:${i + 1}: ${line.trim()}" }
+                    .map { (i, line) -> "${file.relativeTo(shared).invariantSeparatorsPath}:${i + 1}: ${line.trim()}" }
             }
             .toList()
         assertTrue(found.isEmpty(), "Use ASCII_WORD_START or ASCII_WORD_END in place of \\b:\n" + found.joinToString("\n"))

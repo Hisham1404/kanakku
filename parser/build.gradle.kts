@@ -18,10 +18,11 @@ kotlin {
 }
 
 dependencies {
+    // Reads the bundled merchant dictionary (src/main/resources/merchants.json). The tests use it too.
+    implementation(libs.kotlinx.serialization.json)
     testImplementation(platform(libs.junit.bom))
     testImplementation(libs.junit.jupiter)
     testImplementation(libs.kotlin.test)
-    testImplementation(libs.kotlinx.serialization.json)
     testRuntimeOnly(libs.junit.platform.launcher)
 }
 
@@ -33,9 +34,12 @@ tasks.withType<Test>().configureEach {
     // Real SMS live in private/, which is never committed. Tests that read them skip
     // themselves when the folder is missing, for example on another computer.
     systemProperty("kanakku.privateDir", privateDir)
-    // Run again when the private corpus changes, and never put results that came from real
+    // Run again when the private corpus or private/ledger-config.json (your own names and UPI
+    // IDs, read by the ledger report) changes, and never put results that came from real
     // messages into Gradle's build cache.
-    inputs.files(fileTree("$privateDir/corpus")).withPropertyName("privateCorpus").withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.files(fileTree(privateDir) { include("corpus/**", "ledger-config.json") })
+        .withPropertyName("privateInputs")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
     outputs.cacheIf { false }
     testLogging {
         events("failed")

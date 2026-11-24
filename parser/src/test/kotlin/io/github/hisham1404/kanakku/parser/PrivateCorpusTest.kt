@@ -8,7 +8,9 @@ import java.security.MessageDigest
 import java.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlin.test.fail
 
 /**
  * Runs the parser over the developer's real bank SMS. They live only in
@@ -18,9 +20,11 @@ import kotlin.test.assertTrue
  * It fails when a parsed number cannot be traced back to the SMS text: an amount, balance,
  * account digits or reference that is not in the message, or a date far from the day the
  * SMS arrived (CLAUDE.md rule 3). It also writes private/reports/parser-coverage.md, which
- * shows how many messages each template reads, up to two digit-masked examples of each, and
- * which shapes no template reads yet. Digits in the report and in failure messages are
- * masked as 9; names, UPI IDs and merchants in the examples are not.
+ * shows how many messages each template reads, up to two digit-masked examples of each, which
+ * shapes no template reads yet, and each problem. Digits in the report are masked as 9, in the
+ * problems as well as in the examples; names, UPI IDs and merchants are not, which is why the
+ * report stays in private/. A failure message gives only the number of problems and the report's
+ * path: Gradle prints it to the console and keeps it under build/, outside private/.
  *
  * Each run also writes reports/parser-outcomes.txt: one line per message, its line number in the
  * corpus and a short hash of everything the parser decided about it. A hash names no value.
@@ -50,7 +54,14 @@ class PrivateCorpusTest {
         corpus!!.forEachLine { line ->
             lineNumber++
             if (line.isBlank()) return@forEachLine
-            val record = json.decodeFromString(Record.serializer(), line)
+            // A line that is not a valid record fails the test by its line number only: the decoder's
+            // own message quotes the line, which is a real SMS, and Gradle would print it.
+            val record = try {
+                json.decodeFromString(Record.serializer(), line)
+            } catch (e: IllegalArgumentException) {
+                // SerializationException is an IllegalArgumentException. Its cause is left out on purpose.
+                fail("Corpus line $lineNumber is not a valid record")
+            }
             val sms = Sms(record.sender, record.body, Instant.ofEpochMilli(record.date))
             val outcome = try {
                 parser.parse(sms)
@@ -73,11 +84,37 @@ class PrivateCorpusTest {
             assertSameCounts(privateDir.resolve(NORMAL_REPORT), reportFile)
             assertSameOutcomes(privateDir.resolve(NORMAL_OUTCOMES), outcomesFile)
         }
-        assertTrue(
-            report.problems.isEmpty(),
-            "${report.problems.size} parsed values are not in their SMS. See $reportFile.\n" +
-                report.problems.take(10).joinToString("\n"),
-        )
+        assertTrue(report.problems.isEmpty(), report.failureMessage(reportFile))
+    }
+
+    // These two need no corpus.
+
+    /** An invented SMS whose amount a broken template might read wrongly. */
+    private val inventedSms = Sms(
+        "VM-SBIUPI-S",
+        "Dear SBI User, your A/c X4001-credited by Rs.500 on 18Aug26 transfer from KAVYA REDDY Ref No 604512398768 -SBI",
+        Instant.EPOCH,
+    )
+
+    @Test
+    fun `a failure says only how many values were not found and where the report is`() {
+        val report = CoverageReport()
+        report.problem(inventedSms, "sbi/transfer-from: amount 5000 paise is not in the text")
+        val message = report.failureMessage(File("reports", "parser-coverage.md"))
+        assertTrue(message.startsWith("1 parsed values are not in their SMS. See "), message)
+        assertTrue(message.endsWith("parser-coverage.md."), message)
+        assertFalse("KAVYA" in message, message)
+        assertFalse("5000" in message, message)
+        assertFalse("transfer-from" in message, message)
+    }
+
+    @Test
+    fun `the report masks the digits of each problem as well as of its SMS`() {
+        val report = CoverageReport()
+        report.problem(inventedSms, "sbi/transfer-from: amount 5000 paise is not in the text")
+        val problem = report.problems.single()
+        assertTrue("amount 9999 paise is not in the text" in problem, problem)
+        assertFalse(problem.any { it.isDigit() && it != '9' }, problem)
     }
 
     /**
@@ -227,9 +264,20 @@ private class CoverageReport {
         if (stored && OTP_WORDS.containsMatchIn(sms.text) && otpWordsKept.size < 60) otpWordsKept += mask(sms.text).take(320)
     }
 
+    /**
+     * Records a value the parser read that its SMS does not hold. [what] quotes that value, so its
+     * digits are masked too, like the SMS's.
+     */
     fun problem(sms: Sms, what: String) {
-        problems += "$what\n    ${sms.sender}: ${mask(sms.text).take(320)}"
+        problems += "${mask(what)}\n    ${sms.sender}: ${mask(sms.text).take(320)}"
     }
+
+    /**
+     * What a failed run says: how many values were not found and where the report is. Gradle prints
+     * it to the console and keeps it under build/, outside private/, so it never quotes an SMS, a
+     * value from one or an exception's message.
+     */
+    fun failureMessage(reportFile: File): String = "${problems.size} parsed values are not in their SMS. See $reportFile."
 
     fun writeTo(file: File) {
         file.parentFile.mkdirs()

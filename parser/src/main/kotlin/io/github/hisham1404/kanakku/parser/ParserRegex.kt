@@ -35,8 +35,8 @@ internal val androidLikeRegex: Boolean = System.getProperty("kanakku.regex") == 
  * invisible format character (U+200B, U+200E, U+00AD, U+2060, U+FEFF), and it looks back past
  * one. Neither test run can show that. [Sms.text] drops those characters before any template
  * reads the message, but new patterns still use [ASCII_WORD_START] and [ASCII_WORD_END] instead
- * of \b, and every file directly in this folder must, templates/ aside: ParserRegexTest reads
- * their source and fails on any \b outside a comment.
+ * of \b, and every file in this folder and the packages under it, such as ledger/, must,
+ * templates/ aside: ParserRegexTest reads their source and fails on any \b outside a comment.
  *
  * `ignoreCase: Boolean = false` is a default argument: a caller that matches case exactly can
  * leave it out.

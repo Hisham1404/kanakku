@@ -13,6 +13,9 @@ Exit code 0 means clean, 1 means a possible leak was found, 2 means a setup prob
 Public values that may appear in code, such as well-known merchant names or a
 bank's printed helpline number, go in tools/leak-allowlist.txt, one per line.
 Never put a person's name, a UPI ID of a person or an account number there.
+Every name and alias in the bundled merchant dictionary
+(parser/src/main/resources/merchants.json) counts as a public name in the same way,
+but only as a name: never as a number, a UPI ID or account digits.
 """
 import json
 import re
@@ -23,6 +26,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 CORPUS = ROOT / "private" / "corpus" / "bank-sms.jsonl"
 ALLOWLIST = ROOT / "tools" / "leak-allowlist.txt"
+MERCHANT_DICTIONARY = ROOT / "parser" / "src" / "main" / "resources" / "merchants.json"
 SKIP_SUFFIXES = {".jar", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".ico", ".zip",
                  ".so", ".class", ".ttf", ".otf", ".keystore", ".jks"}
 
@@ -35,8 +39,22 @@ MASKED = [
     re.compile(r"(?i)(?<!\d)\d(?:x{2,}|\*{2,})(\d{4})(?!\d)"),
     re.compile(r"(?i)\bending\s+(?:with\s+)?(?:xx)?(\d{4})(?!\d)"),
 ]
+# A name of two or more words, for positions that also hold single words such as SELF or RENT.
+# A word after the first may not be "at", which starts a place, not a name.
+NAME_OF_TWO_WORDS = r"[A-Za-z][A-Za-z.'&-]*(?: (?!at\b)[A-Za-z.'&-]+)+?"
 # Where payee and payer names sit in the real templates.
 NAME_PATTERNS = [
+    # SBI narrations: "has credit for NEFT*IFSC*UTR*NAME of Rs", "-NEFT*IFSC*UTR*NAME. Avl Bal",
+    # "-MMT/IMPS/ref/remark/NAME. Avl Bal", "-UPI/DR/ref/NAME/" and "-Deposited by Cash by NAME at".
+    # The remark is whatever the payer typed and may hold spaces, as in "House Rent".
+    re.compile(r"\*(" + NAME_OF_TWO_WORDS + r")\*? of Rs"),
+    re.compile(r"-(?:NEFT\*|MMT/).*?[*/](" + NAME_OF_TWO_WORDS + r")\*?\.? Avl Bal"),
+    re.compile(r"\bUPI/(?:DR|CR)/\d+/(" + NAME_OF_TWO_WORDS + r")/"),
+    re.compile(r"\bDeposited by Cash by (" + NAME_OF_TWO_WORDS + r")(?: at |\.? Avl Bal)"),
+    # Federal: "sent via UPI on <date> at <time> to NAME.Ref:".
+    re.compile(r"\bsent via UPI on .{0,40}? to (" + NAME_OF_TWO_WORDS + r")\.? ?Ref"),
+    # Cards: "on <date> at MERCHANT. Avl Lmt" and "on <date> on MERCHANT. Avl Limit".
+    re.compile(r"\bon \S+ (?:at|on) ([A-Za-z][A-Za-z0-9.'&-]*(?: (?!at\b)[A-Za-z0-9.'&*-]+)+?)\. Avl L"),
     re.compile(r"; ([^;.]{3,60}?) credited\."),
     re.compile(r"\bfrom ([A-Za-z][A-Za-z .'&-]{2,60}?)\.? ?(?:UPI:|\(UPI Ref|via UPI|\(Ref|Ref No)"),
     re.compile(r"\btrf to ([^.]{3,60}?) Refno"),
@@ -64,7 +82,30 @@ def load_allowlist() -> set[str]:
     return items
 
 
-def collect_secrets(allow: set[str]):
+def load_dictionary_names() -> set[str]:
+    """The names and aliases in the bundled merchant dictionary, in lower case.
+
+    They count as public, like the lines of tools/leak-allowlist.txt, because the
+    dictionary must hold only well-known businesses written from general knowledge:
+    never a person, and never a name copied from the private corpus or its reports.
+    Whatever is added there stops being reported here, so a name copied into the
+    dictionary from your own messages would slip through this check unseen.
+    """
+    if not MERCHANT_DICTIONARY.exists():
+        return set()
+    data = json.loads(MERCHANT_DICTIONARY.read_text(encoding="utf-8"))
+    items = set()
+    for merchant in data.get("merchants", []):
+        for text in [merchant.get("name", "")] + list(merchant.get("aliases", [])):
+            text = " ".join(text.split()).lower()
+            if text:
+                items.add(text)
+    return items
+
+
+def collect_secrets(allow: set[str], allow_names: set[str]):
+    """The real values in the corpus. allow is taken out of every kind; allow_names, which
+    adds the dictionary's names to it, only out of the names."""
     digits, vpas, accounts, names = set(), set(), set(), set()
     with CORPUS.open(encoding="utf-8") as f:
         for line in f:
@@ -81,7 +122,7 @@ def collect_secrets(allow: set[str]):
     digits -= allow
     vpas -= allow
     accounts -= allow
-    names = {n for n in names if n not in allow}
+    names = {n for n in names if n not in allow_names}
     return digits, vpas, accounts, names
 
 
@@ -109,7 +150,9 @@ def main() -> int:
         print(f"No private corpus at {CORPUS.relative_to(ROOT)}; nothing to compare against.")
         return 0
     allow = load_allowlist()
-    digits, vpas, accounts, names = collect_secrets(allow)
+    # The dictionary's names are public business names, so they count only against names.
+    allow_names = allow | load_dictionary_names()
+    digits, vpas, accounts, names = collect_secrets(allow, allow_names)
     name_rx = None
     if names:
         alternatives = "|".join(re.escape(n) for n in sorted(names, key=len, reverse=True))
@@ -134,7 +177,7 @@ def main() -> int:
                         findings.append((rel, lineno, "your account or card digits", m.group(0)))
             if name_rx:
                 for m in name_rx.finditer(line):
-                    if m.group().lower() not in allow:
+                    if m.group().lower() not in allow_names:
                         findings.append((rel, lineno, "name from a real SMS", m.group()))
 
     print(f"Checked {len(candidate_files())} files against {len(digits)} numbers, {len(vpas)} UPI IDs, "
