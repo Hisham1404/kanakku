@@ -1,4 +1,328 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Kanakku</string>
+
+    <!-- Bottom navigation (design kit 6.5) -->
+    <string name="tab_home">Home</string>
+    <string name="tab_transactions">Transactions</string>
+    <string name="tab_accounts">Accounts</string>
+    <string name="tab_insights">Insights</string>
+
+    <!-- Spoken names for buttons that show only an icon -->
+    <string name="cd_back">Back</string>
+    <string name="cd_close">Close</string>
+    <string name="cd_settings">Settings</string>
+    <string name="cd_hide_amounts">Hide amounts</string>
+    <string name="cd_show_amounts">Show amounts</string>
+    <string name="cd_more_options">More options</string>
+    <string name="cd_search_transactions">Search transactions</string>
+    <string name="cd_filters">Filters</string>
+    <string name="cd_add_cash_spend">Add cash spend</string>
+    <string name="cd_month">Month: %1$s</string>
+    <string name="cd_decimal_point">Decimal point</string>
+    <string name="cd_delete">Delete</string>
+    <string name="cd_step">Step %1$d of %2$d</string>
+
+    <!-- Amounts (design kit 5) -->
+    <string name="amount_hidden">amount hidden</string>
+    <string name="not_in_rupees_yet">not in ₹ yet</string>
+    <string name="day_total_suffix">spent</string>
+    <string name="review_marker">Review</string>
+    <string name="owed">owed</string>
+
+    <!-- Spendline (design kit 7) -->
+    <string name="spendline_today">Today</string>
+    <string name="spendline_hidden">Spendline: amounts hidden</string>
+
+    <!-- Onboarding and lock (design kit 6.19 and 6.20) -->
+    <string name="step_count">%1$d of %2$d</string>
+    <string name="unlock">Unlock</string>
+
+    <!-- Home (the Main board). %1$s is the month: "November". -->
+    <string name="home_spent_in">Spent in %1$s</string>
+    <string name="home_open_transactions">Open %1$s’s transactions</string>
+    <!-- What a screen reader says for the hero: "Spent in November: ₹43,842, ₹757 less than by
+         this day in October. Open November’s transactions". -->
+    <string name="home_hero_spoken">%1$s: %2$s, %3$s. %4$s</string>
+    <string name="home_hero_spoken_short">%1$s: %2$s. %3$s</string>
+    <string name="home_to_review">%1$d to review</string>
+    <string name="home_review_two">%1$s and %2$s</string>
+    <string name="home_review_more">%1$s, %2$s and %3$d more</string>
+    <string name="home_card_bills">Card bills</string>
+    <plurals name="home_unknown_messages">
+        <item quantity="one">%d message Kanakku couldn’t read</item>
+        <item quantity="other">%d messages Kanakku couldn’t read</item>
+    </plurals>
+
+    <!-- The pace line: "₹757 less" (bold) then "than by this day in October". -->
+    <string name="pace_less">%1$s less</string>
+    <string name="pace_more">%1$s more</string>
+    <string name="pace_than_by_this_day">than by this day in %1$s</string>
+    <string name="pace_same">The same</string>
+    <string name="pace_same_as_by_this_day">as by this day in %1$s</string>
+
+    <!-- What a screen reader says for the spendline. -->
+    <string name="spendline_description">Spendline: %1$s spent by today, %2$s, %3$s than by %4$s. %5$s ended at %6$s.</string>
+    <string name="spendline_description_same">Spendline: %1$s spent by today, %2$s, the same as by %3$s. %4$s ended at %5$s.</string>
+    <string name="spendline_description_alone">Spendline: %1$s spent by today, %2$s.</string>
+
+    <!-- Card bill lines on Home -->
+    <string name="bill_due_overdue">Due %1$s, %2$s</string>
+    <string name="bill_due_today">Due today</string>
+    <string name="bill_due_on">Due %1$s</string>
+    <string name="bill_unbilled">Unbilled, statement on %1$s</string>
+    <plurals name="days_overdue">
+        <item quantity="one">%d day overdue</item>
+        <item quantity="other">%d days overdue</item>
+    </plurals>
+
+    <!-- Transactions (the Transactions boards) -->
+    <string name="filter_all">All</string>
+    <string name="filter_spend">Spend</string>
+    <string name="filter_not_spend">Not spend</string>
+    <string name="filter_to_review">To review</string>
+    <!-- What a screen reader calls the group of filter chips. -->
+    <string name="transactions_filter_group">Show transactions</string>
+    <string name="transactions_not_counted">Not counted in %1$s spend</string>
+    <string name="transactions_empty_title">Nothing here</string>
+    <string name="transactions_empty_body">Transactions that match will show here.</string>
+
+    <!-- Accounts (the Accounts board) -->
+    <string name="accounts_cards">Cards</string>
+    <plurals name="accounts_owed_across">
+        <item quantity="one">owed across %d card</item>
+        <item quantity="other">owed across %d cards</item>
+    </plurals>
+    <string name="card_due_overdue">%1$s due %2$s, %3$s</string>
+    <string name="card_due_today">%1$s due today</string>
+    <string name="card_due_on">%1$s due %2$s</string>
+    <string name="card_last_bill_paid">Last bill %1$s, paid %2$s</string>
+    <string name="card_awaiting_statement">Awaiting statement on %1$s</string>
+    <string name="card_unbilled">Unbilled %1$s, statement on %2$s</string>
+    <string name="card_unbilled_with_foreign">Unbilled %1$s and %2$s not in ₹ yet</string>
+    <string name="card_mark_paid">Mark paid</string>
+    <string name="cd_card_mark_paid">Mark paid, %1$s</string>
+    <string name="accounts_banks">Bank accounts</string>
+    <string name="balance_as_of">As of %1$s</string>
+    <string name="accounts_balances_note">Balances are from each bank’s latest SMS.</string>
+
+    <!-- Insights (the Insights board) -->
+    <string name="insights_compared_with">Compared with %1$s</string>
+    <string name="insights_so_far">%1$s so far</string>
+    <string name="insights_by_category">Spend by category</string>
+    <string name="insights_more">%1$d more</string>
+    <string name="insights_more_spoken">%1$d more categories, %2$s</string>
+    <string name="insights_show_fewer">Show fewer</string>
+    <string name="insights_show_fewer_spoken">Show fewer categories</string>
+    <string name="insights_not_counted">Not counted in spend</string>
+    <string name="not_counted_income">Income</string>
+    <string name="not_counted_self_transfers">Self-transfers</string>
+    <string name="not_counted_card_bills">Card bill</string>
+    <string name="not_counted_investments">Investments</string>
+    <string name="not_counted_left_out">Left out by you</string>
+
+    <!-- The transaction screen (the TransactionDetail board) -->
+    <string name="detail_change">Change</string>
+    <string name="cd_change_category">Change category</string>
+    <!-- %1$s is the month: "Counted in November spend". -->
+    <string name="detail_counted_in">Counted in %1$s spend</string>
+    <string name="detail_not_counted_in">Not counted in %1$s spend</string>
+    <string name="original_sms">Original SMS</string>
+    <!-- %1$s is the template's name, %2$d its version: "Read by the ICICI card template, version 3". -->
+    <string name="sms_read_by">Read by the %1$s template, version %2$d</string>
+    <string name="sms_none">None: you added this by hand.</string>
+    <!-- An SMS shows amounts, so it hides while amounts are hidden. -->
+    <string name="sms_hidden">Hidden while amounts are hidden.</string>
+    <string name="detail_mark_as_transfer">Mark as transfer</string>
+    <string name="detail_split">Split</string>
+    <string name="detail_add_note">Add a note</string>
+
+    <!-- Why a category was chosen. %1$s is the merchant, %2$s the category. -->
+    <string name="reason_your_rule">Chosen by your rule: %1$s.</string>
+    <string name="reason_your_choice_last_month">Chosen because you put %1$s in %2$s last month.</string>
+    <!-- %3$s is a date: "12 Nov". -->
+    <string name="reason_your_choice_on">Chosen because you put %1$s in %2$s on %3$s.</string>
+    <string name="reason_merchant_list">Chosen because Kanakku’s merchant list puts %1$s in %2$s.</string>
+    <!-- %1$s is the category, %2$d how alike the names are: "(86% alike)". -->
+    <string name="reason_similar_name">Suggested because it’s like a shop you put in %1$s (%2$d%% alike). It waits in Review for you.</string>
+    <string name="reason_model_guess">Kanakku’s guess from payments like this one (%1$d%% sure). It waits in Review for you.</string>
+    <string name="reason_payment_to_person">Money sent to a person goes to People until you choose. It waits in Review for you.</string>
+    <string name="reason_no_match">No shop or rule matched, so it waits in Review for a category.</string>
+    <string name="reason_chosen_by_you">You chose this category.</string>
+
+    <!-- Why money is not spend. %1$s is an account: "SBI ••2649". -->
+    <string name="kind_income">Money in. Income isn’t spend.</string>
+    <string name="kind_self_transfer_to">Moved to %1$s, your own account.</string>
+    <string name="kind_self_transfer">Moved between your own accounts.</string>
+    <string name="kind_card_bill_for">Paid %1$s’s bill. Its purchases counted when you made them.</string>
+    <string name="kind_card_bill">Paid a card’s bill. Its purchases counted when you made them.</string>
+    <string name="kind_investment">Put into investments, which aren’t spend.</string>
+    <!-- %1$s is the foreign amount: "USD 15.00". -->
+    <string name="kind_no_rupee_amount">The SMS gave only %1$s. It counts once its ₹ amount is known.</string>
+
+    <!-- Choosing a category (Review's "More" and the transaction screen's "Change") -->
+    <string name="category_group">Category</string>
+    <string name="category_more">More</string>
+    <string name="category_sheet_title">All categories</string>
+
+    <!-- Review (the Review and ReviewDone boards) -->
+    <string name="review_title">Review</string>
+    <!-- "1 of 3" -->
+    <string name="review_position">%1$d of %2$d</string>
+    <string name="review_looks_like">Looks like %1$s</string>
+    <string name="review_no_guess">No guess yet</string>
+    <string name="review_why_similar">Similar to a shop you put in %1$s.</string>
+    <string name="review_why_model">Kanakku’s guess from payments like this one.</string>
+    <string name="review_why_person">Money sent to a person goes to People until you choose.</string>
+    <string name="review_why_no_match">Kanakku couldn’t match this to a shop or a rule.</string>
+    <string name="review_why_other">Kanakku isn’t sure about this one.</string>
+    <!-- "Always put Hilltop Stores in Groceries" -->
+    <string name="review_always_put">Always put %1$s in %2$s</string>
+    <string name="review_confirm">Confirm</string>
+    <string name="review_skip">Skip for now</string>
+    <string name="review_show_sms">Show the original SMS</string>
+    <string name="review_hide_sms">Hide the original SMS</string>
+    <string name="review_done_title">All caught up</string>
+    <string name="review_done_body">Kanakku will ask you here when it isn’t sure about a category.</string>
+    <string name="review_later_title">Done for now</string>
+    <plurals name="review_later_body">
+        <item quantity="one">%d left for later. It stays in Review until you choose a category.</item>
+        <item quantity="other">%d left for later. They stay in Review until you choose a category.</item>
+    </plurals>
+    <string name="review_back_home">Back to Home</string>
+
+    <!-- Couldn’t read (the Unknown board) -->
+    <string name="unknown_title">Couldn’t read</string>
+    <plurals name="unknown_intro">
+        <item quantity="one">%d message from your banks that no template understood. It is kept, and nothing in it is counted.</item>
+        <item quantity="other">%d messages from your banks that no template understood. They are kept, and nothing in them is counted.</item>
+    </plurals>
+    <string name="unknown_not_money">Not money</string>
+    <string name="unknown_keep">Keep</string>
+    <!-- What a screen reader says for a button: "Keep, AX-ICICIT, Today, 7:58 am". -->
+    <string name="cd_unknown_action">%1$s, %2$s, %3$s</string>
+    <string name="unknown_kept">Kept until a template can read it</string>
+    <string name="unknown_show_whole">Show the whole message</string>
+    <string name="unknown_show_less">Show less of the message</string>
+    <string name="unknown_otps">OTPs are never stored.</string>
+    <string name="unknown_empty_title">Nothing to read</string>
+    <string name="unknown_empty_body">Bank messages that no template understands will wait here.</string>
+
+    <!-- Quick add (the QuickAdd board) -->
+    <string name="quick_add_title">Add cash spend</string>
+    <string name="quick_add_from_cash">Today, from cash you withdrew</string>
+    <string name="quick_add_save">Save</string>
+    <!-- What a screen reader says for the amount being typed: "Amount, ₹240". -->
+    <string name="cd_amount">Amount, %1$s</string>
+
+    <!-- Setup, step 1: SMS access (the Onboarding1 board) -->
+    <string name="onboarding_sms_title">Your bank SMS,\nturned into one ledger</string>
+    <string name="onboarding_sms_body">Kanakku reads messages from your banks and cards to find every transaction. Everything stays on this phone.</string>
+    <string name="onboarding_promise_offline">No internet permission:\nnothing leaves the phone</string>
+    <string name="onboarding_promise_otps">OTPs are never stored</string>
+    <string name="onboarding_promise_export">Export or delete everything, any time</string>
+    <string name="onboarding_allow_sms">Allow SMS access</string>
+    <string name="onboarding_not_now">Not now</string>
+    <string name="onboarding_sms_denied">Kanakku needs SMS access to find your transactions. You can allow it now, or later.</string>
+    <string name="onboarding_sms_denied_for_good">SMS access is off for Kanakku. To turn it on, open App info, then Permissions, then SMS.</string>
+    <string name="onboarding_open_app_info">Open App info</string>
+
+    <!-- Setup, step 2: the first read of the inbox (the Onboarding2 board) -->
+    <string name="onboarding_scan_title">Reading your messages</string>
+    <!-- What a screen reader calls the progress bar. -->
+    <string name="onboarding_scan_progress_label">Messages read</string>
+    <!-- "3,486 of 5,812 messages" -->
+    <string name="onboarding_scan_count">%1$s of %2$s messages</string>
+    <string name="onboarding_scan_counting">Counting your messages</string>
+    <plurals name="onboarding_scan_accounts">
+        <item quantity="one">%d account or card found</item>
+        <item quantity="other">%d accounts and cards found</item>
+    </plurals>
+    <!-- %1$s is the count with commas: "1,204 transactions so far". -->
+    <plurals name="onboarding_scan_transactions">
+        <item quantity="one">%1$s transaction so far</item>
+        <item quantity="other">%1$s transactions so far</item>
+    </plurals>
+    <string name="onboarding_scan_otps">OTPs skipped and not stored</string>
+    <string name="onboarding_scan_note_time">This takes about a minute. You can leave it running.</string>
+    <string name="onboarding_scan_note_moves_on">Kanakku moves on by itself when reading is done.</string>
+    <string name="onboarding_scan_stopped">Reading stopped before the end. What was read is kept.</string>
+    <string name="onboarding_try_again">Try again</string>
+    <string name="onboarding_skip">Skip for now</string>
+
+    <!-- Setup, step 3: naming what was found (the Onboarding3 board) -->
+    <plurals name="onboarding_found_both">
+        <item quantity="one">We found %d account\nor card</item>
+        <item quantity="other">We found %d accounts\nand cards</item>
+    </plurals>
+    <plurals name="onboarding_found_banks">
+        <item quantity="one">We found %d bank account</item>
+        <item quantity="other">We found %d bank accounts</item>
+    </plurals>
+    <plurals name="onboarding_found_cards">
+        <item quantity="one">We found %d card</item>
+        <item quantity="other">We found %d cards</item>
+    </plurals>
+    <string name="onboarding_found_body">Give each one a name you’ll recognise.</string>
+    <string name="onboarding_continue">Continue</string>
+
+    <!-- Setup, step 4: the lock (the Onboarding4 board) -->
+    <string name="onboarding_lock_title">Lock Kanakku</string>
+    <string name="onboarding_lock_body">Ask for your fingerprint or screen lock\neach time Kanakku opens.</string>
+    <string name="onboarding_lock_when_open">Lock when I open Kanakku</string>
+    <string name="onboarding_hide_amounts">Hide amounts until I tap</string>
+    <string name="onboarding_no_amounts_in_notifications">No amounts in notifications</string>
+    <string name="onboarding_turn_on_lock">Turn on lock</string>
+    <string name="onboarding_lock_unavailable">Set a screen lock on this phone first. You can turn this on later in Settings.</string>
+
+    <!-- The lock screen (the Lock board) -->
+    <string name="lock_title">Kanakku is locked</string>
+    <string name="lock_use_screen_lock">Use screen lock instead</string>
+    <!-- The title of the phone's own fingerprint or screen lock prompt. -->
+    <string name="lock_prompt_title">Unlock Kanakku</string>
+    <string name="lock_needs_screen_lock">Set a screen lock on this phone, then come back to open Kanakku.</string>
+    <string name="lock_open_security_settings">Open security settings</string>
+
+    <!-- Settings (the Settings board) -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_privacy">Privacy</string>
+    <string name="settings_hide_amounts">Hide amounts</string>
+    <string name="settings_app_lock">App lock</string>
+    <string name="settings_lock_fingerprint">Fingerprint</string>
+    <string name="settings_lock_screen_lock">Screen lock</string>
+    <string name="settings_lock_unavailable">Needs a screen lock on this phone</string>
+    <string name="settings_lock_after">Lock again after</string>
+    <string name="settings_lock_after_body">How long Kanakku can stay in the background before it asks again.</string>
+    <string name="lock_timeout_immediately">Right away</string>
+    <string name="lock_timeout_30_seconds">30 seconds</string>
+    <string name="lock_timeout_1_minute">1 minute</string>
+    <string name="lock_timeout_5_minutes">5 minutes</string>
+    <string name="settings_amounts_in_notifications">Amounts in notifications</string>
+    <string name="settings_your_data">Your data</string>
+    <string name="settings_export_csv">Export to CSV</string>
+    <string name="settings_back_up">Back up to a file</string>
+    <string name="settings_back_up_subtitle">Encrypted. Last backup: never</string>
+    <string name="settings_delete_everything">Delete everything</string>
+    <string name="settings_ledger">Ledger</string>
+    <string name="settings_your_names">Your names on bank messages</string>
+    <string name="settings_categories">Categories</string>
+    <string name="settings_rules">Rules</string>
+    <string name="settings_count_cash">Count cash withdrawals as spend</string>
+    <string name="settings_reading_sms">Reading SMS</string>
+    <string name="settings_unknown_messages">Unknown messages</string>
+    <string name="settings_templates">Templates</string>
+    <!-- One template and its version: "ICICI v3". -->
+    <string name="settings_template_version">%1$s v%2$d</string>
+    <string name="settings_scan_again">Scan the inbox again</string>
+    <!-- "Reading 3,486 of 5,812 messages" -->
+    <string name="settings_scan_reading">Reading %1$s of %2$s messages</string>
+    <string name="settings_scan_stopped">Stopped before the end. Tap to try again.</string>
+    <string name="settings_security">Security</string>
+    <string name="settings_database_encrypted">Database encrypted</string>
+    <string name="settings_key_in_keystore">Key kept in Android Keystore</string>
+    <string name="settings_about">About</string>
+    <!-- %1$s is the app's version: "Kanakku 0.1.0. Works offline: no internet permission." -->
+    <string name="settings_about_line">Kanakku %1$s. Works offline: no internet permission.</string>
+    <!-- A short message for a row whose screen is not built yet. -->
+    <string name="not_built_yet">Not built yet</string>
 </resources>

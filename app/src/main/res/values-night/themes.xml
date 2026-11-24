@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.Kanakku" parent="android:Theme.Material.NoActionBar" />
+    <!-- The same window theme for dark mode, in the dark page colour. -->
+    <style name="Theme.Kanakku" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/page_dark</item>
+    </style>
 </resources>
