@@ -1,4 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="ic_launcher_background">#1B5E52</color>
+
+    <!-- The page colour (design kit 3), for the window behind Compose before the first frame.
+         Compose's own colours live in ui/theme/Color.kt. -->
+    <color name="page_light">#FFFFFF</color>
+    <color name="page_dark">#0F1324</color>
 </resources>
