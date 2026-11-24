@@ -8,7 +8,14 @@
         android:name="android.permission.INTERNET"
         tools:node="remove" />
 
+    <!-- Reading the SMS inbox gives the history; receiving SMS catches new bank alerts as they
+         arrive. Both are asked for on screen before Android grants them (sms/SmsPermissions.kt). -->
+    <uses-permission android:name="android.permission.READ_SMS" />
+    <uses-permission android:name="android.permission.RECEIVE_SMS" />
+
+    <!-- android:name points Android at KanakkuApp, which holds the app's container. -->
     <application
+        android:name=".KanakkuApp"
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="false"
@@ -27,5 +34,17 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Catches new SMS, even while the app is closed. It must be exported for the system to
+             reach it, and android:permission means only a sender holding BROADCAST_SMS, which
+             only the system's telephony can hold, may deliver to it. -->
+        <receiver
+            android:name=".sms.SmsReceiver"
+            android:exported="true"
+            android:permission="android.permission.BROADCAST_SMS">
+            <intent-filter>
+                <action android:name="android.provider.Telephony.SMS_RECEIVED" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>
