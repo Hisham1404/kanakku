@@ -7,6 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSerializable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavBackStack
@@ -15,6 +16,7 @@ import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.runtime.serialization.NavBackStackSerializer
 import androidx.navigation3.scene.SinglePaneSceneStrategy
 import androidx.navigation3.ui.NavDisplay
+import io.github.hisham1404.kanakku.appContainer
 import io.github.hisham1404.kanakku.ui.UiDependencies
 import io.github.hisham1404.kanakku.ui.accounts.AccountsRoute
 import io.github.hisham1404.kanakku.ui.accounts.AccountsViewModel
@@ -35,6 +37,8 @@ import io.github.hisham1404.kanakku.ui.quickadd.QuickAddRoute
 import io.github.hisham1404.kanakku.ui.quickadd.QuickAddViewModel
 import io.github.hisham1404.kanakku.ui.review.ReviewRoute
 import io.github.hisham1404.kanakku.ui.review.ReviewViewModel
+import io.github.hisham1404.kanakku.ui.settings.DataCheckRoute
+import io.github.hisham1404.kanakku.ui.settings.DataCheckViewModel
 import io.github.hisham1404.kanakku.ui.settings.SettingsRoute
 import io.github.hisham1404.kanakku.ui.settings.SettingsViewModel
 import io.github.hisham1404.kanakku.ui.transaction.TransactionDetailRoute
@@ -177,6 +181,17 @@ private fun entryFor(
             },
             onBack = navigator::goBack,
             onOpenUnknownMessages = { navigator.open(Route.UnknownMessages) },
+            onOpenDataCheck = { navigator.open(Route.DataCheck) },
+        )
+    }
+    Route.DataCheck -> NavEntry(route) {
+        // The one screen on the real database while the others show sample data, so it reads the
+        // app's container rather than [dependencies]. The database opens on a background thread
+        // when the counts are first watched (AppContainer.dataCheck).
+        val container = LocalContext.current.appContainer
+        DataCheckRoute(
+            viewModel = viewModel { DataCheckViewModel(container.dataCheck()) },
+            onBack = navigator::goBack,
         )
     }
     Route.QuickAdd -> NavEntry(route, metadata = BottomSheetSceneStrategy.bottomSheet()) {

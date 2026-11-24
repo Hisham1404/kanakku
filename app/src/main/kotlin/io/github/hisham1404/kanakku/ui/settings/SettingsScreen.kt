@@ -70,6 +70,7 @@ fun SettingsRoute(
     viewModel: SettingsViewModel,
     onBack: () -> Unit,
     onOpenUnknownMessages: () -> Unit,
+    onOpenDataCheck: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     // Turns the ViewModel's StateFlow into Compose state: the screen redraws when it changes.
@@ -92,6 +93,7 @@ fun SettingsRoute(
         onAmountsInNotificationsChange = viewModel::setAmountsInNotifications,
         onCountCashChange = viewModel::setCountCashWithdrawals,
         onOpenUnknownMessages = onOpenUnknownMessages,
+        onOpenDataCheck = onOpenDataCheck,
         onScanAgain = viewModel::scanAgain,
         // A Toast is Android's small message that shows for a moment and goes by itself.
         onNotBuiltYet = { Toast.makeText(context, notBuiltYet, Toast.LENGTH_SHORT).show() },
@@ -102,7 +104,7 @@ fun SettingsRoute(
 /**
  * Settings (the Settings board): Privacy, Your data, Ledger, Reading SMS, Security and About,
  * each a heading over its rows. "Lock again after" shows only while the lock is on, and opens a
- * sheet to choose the time.
+ * sheet to choose the time. "Data check", last under Your data, opens counts from the database.
  *
  * Apart from whether that sheet is open, it holds no state of its own: [SettingsRoute] passes the
  * settings in and gets every change back (state hoisting).
@@ -124,6 +126,7 @@ fun SettingsScreen(
     onAmountsInNotificationsChange: (Boolean) -> Unit,
     onCountCashChange: (Boolean) -> Unit,
     onOpenUnknownMessages: () -> Unit,
+    onOpenDataCheck: () -> Unit,
     onScanAgain: () -> Unit,
     onNotBuiltYet: () -> Unit,
     modifier: Modifier = Modifier,
@@ -195,6 +198,12 @@ fun SettingsScreen(
                             onClick = onNotBuiltYet,
                             showDivider = true,
                             trailing = {},
+                        )
+                        KanakkuListRow(
+                            title = stringResource(R.string.settings_data_check),
+                            subtitle = stringResource(R.string.settings_data_check_subtitle),
+                            onClick = onOpenDataCheck,
+                            showDivider = true,
                         )
                     }
                 }
@@ -275,9 +284,12 @@ fun SettingsScreen(
     }
 }
 
-/** A section: its heading (18/24 bold), then its rows 4 dp under it. The first sits 8 dp under the bar, the rest 20 dp apart. */
+/**
+ * A section: its heading (18/24 bold), then its rows 4 dp under it. The first sits 8 dp under the
+ * bar, the rest 20 dp apart. `internal`: the Data check screen uses it too.
+ */
 @Composable
-private fun SettingsSection(
+internal fun SettingsSection(
     title: String,
     first: Boolean = false,
     rows: @Composable ColumnScope.() -> Unit,
@@ -293,9 +305,12 @@ private fun SettingsSection(
     }
 }
 
-/** A row that only tells you something: no tap, no switch. A screen reader reads it as one item. */
+/**
+ * A row that only tells you something: no tap, no switch. A screen reader reads it as one item.
+ * `internal`: the Data check screen uses it too.
+ */
 @Composable
-private fun InfoRow(
+internal fun InfoRow(
     title: String,
     subtitle: String?,
     modifier: Modifier = Modifier,
@@ -461,6 +476,7 @@ private fun SettingsScreenPreview() {
             onAmountsInNotificationsChange = {},
             onCountCashChange = {},
             onOpenUnknownMessages = {},
+            onOpenDataCheck = {},
             onScanAgain = {},
             onNotBuiltYet = {},
         )

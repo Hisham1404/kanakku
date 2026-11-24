@@ -4,6 +4,12 @@ import io.github.hisham1404.kanakku.parser.Bank
 import io.github.hisham1404.kanakku.parser.Channel
 import io.github.hisham1404.kanakku.parser.Direction
 import io.github.hisham1404.kanakku.parser.Instrument
+import io.github.hisham1404.kanakku.parser.categories.MemoryKeyType
+import io.github.hisham1404.kanakku.parser.categories.RuleField
+import io.github.hisham1404.kanakku.parser.categories.RuleMatch
+import io.github.hisham1404.kanakku.parser.ledger.AccountType
+import io.github.hisham1404.kanakku.parser.ledger.Kind
+import io.github.hisham1404.kanakku.parser.ledger.ReviewReason
 import org.junit.Test
 import java.time.LocalDate
 import kotlin.test.assertEquals
@@ -24,7 +30,9 @@ class EntityRulesTest {
             accountDigits = "512",
             amountPaise = amountPaise,
             direction = Direction.DEBIT,
-            kind = TxnKind.SPEND,
+            kind = Kind.SPEND,
+            kindReason = "A payment to a person",
+            kindSure = true,
             channel = Channel.UPI,
             counterparty = "ROHAN MEHRA",
             vpa = "rohan@okexample",
@@ -82,6 +90,20 @@ class EntityRulesTest {
     }
 
     @Test
+    fun `a row waits for review exactly when it has a reason to`() {
+        smsTxn().copy(reviewReasons = setOf(ReviewReason.CATEGORY), needsReview = true)
+        assertFailsWith<IllegalArgumentException> { smsTxn().copy(reviewReasons = setOf(ReviewReason.CATEGORY), needsReview = false) }
+        assertFailsWith<IllegalArgumentException> { smsTxn().copy(needsReview = true) }
+    }
+
+    @Test
+    fun `a row is linked by hand or unlinked by hand, never both`() {
+        smsTxn().copy(handLinkedId = 7)
+        smsTxn().copy(handUnlinked = true)
+        assertFailsWith<IllegalArgumentException> { smsTxn().copy(handLinkedId = 7, handUnlinked = true) }
+    }
+
+    @Test
     fun `printing an entity shows no SMS text, amount, name, UPI ID or digits`() {
         val printed = listOf(
             smsTxn().toString(),
@@ -104,8 +126,15 @@ class EntityRulesTest {
                 dueDate = LocalDate.of(2026, 12, 5),
                 rawMessageId = 1,
             ).toString(),
-            MerchantMemoryEntity(key = "rohan@okexample", categoryKey = "people", updatedAt = 0).toString(),
-            RuleEntity(field = RuleField.COUNTERPARTY, match = RuleMatch.EXACT, pattern = "ROHAN MEHRA", categoryKey = "people", createdAt = 0).toString(),
+            MerchantMemoryEntity(
+                keyType = MemoryKeyType.VPA,
+                key = "rohan@okexample",
+                givenKey = "rohan@okexample",
+                categoryKey = "people",
+                labelledOn = LocalDate.of(2026, 11, 21),
+                updatedAt = 0,
+            ).toString(),
+            RuleEntity(field = RuleField.COUNTERPARTY, match = RuleMatch.EQUALS, pattern = "ROHAN MEHRA", categoryKey = "people", createdAt = 0).toString(),
         ).joinToString(" ")
         listOf("124000", "1,240", "1000000", "50000", "ROHAN", "okexample", "512", "4001", "ICICIT", "debited").forEach { secret ->
             assertFalse(secret in printed, "toString() printed $secret")

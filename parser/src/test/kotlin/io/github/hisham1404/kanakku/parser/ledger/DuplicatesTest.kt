@@ -270,6 +270,42 @@ class DuplicatesTest {
         assertNull(findDuplicate(derived, listOf(swept)))
     }
 
+    // An older alert that joins the ledger after the newer one (decision 2).
+
+    @Test
+    fun `an older alert stored late repeats the newer row that already counts`() {
+        val newer = entry(1, SBI_SAVINGS, Direction.CREDIT, Kind.INCOME, receivedAt = at("19:31"), reference = "604512398775")
+        val older = entry(2, SBI_SAVINGS, Direction.CREDIT, Kind.INCOME, receivedAt = at("19:30"), reference = "604512398775")
+        assertNull(findDuplicate(older, listOf(newer)), "findDuplicate looks only back")
+        assertEquals(DuplicateMatch(1, "The same reference, amount and day as a later alert"), findLaterDuplicate(older, listOf(newer)))
+        assertNull(findLaterDuplicate(newer, listOf(older)), "Only a later row can be the original here")
+        assertNull(findLaterDuplicate(older, listOf(newer.copy(excluded = true))), "A row set aside counts nowhere, so it is no original")
+        assertNull(findLaterDuplicate(older, listOf(newer.copy(derived = true))))
+        assertNull(findLaterDuplicate(older.copy(derived = true), listOf(newer)))
+    }
+
+    @Test
+    fun `an older alert stored late follows the rules findDuplicate follows`() {
+        // Two ₹450 tickets four minutes apart, the later one stored first, and its alert stored twice.
+        val later = entry(1, SLICE_CARD, Direction.DEBIT, Kind.SPEND, amountPaise = 45_000, receivedAt = at("20:19"), counterparty = "STARLINE CINEMAS")
+        val laterCopy = later.copy(id = 2)
+        val earlier = later.copy(id = 3, receivedAt = at("20:15"))
+        val possible = assertNotNull(findLaterDuplicate(earlier, listOf(later)))
+        assertEquals(1L, possible.originalId)
+        assertFalse(possible.sure, "Two equal tickets look the same, so the review inbox asks")
+        assertEquals(
+            "The same account, amount and payee as an alert a few minutes later, but two equal payments would look the same, so check it",
+            possible.reason,
+        )
+        // The same SMS stored twice: the copy with the smaller id is the one that came first.
+        val copy = assertNotNull(findLaterDuplicate(later, listOf(laterCopy)))
+        assertEquals(2L, copy.originalId)
+        assertTrue(copy.sure)
+        assertEquals("The same account, amount and payee as an alert a few minutes later", copy.reason)
+        // More than 10 minutes apart are two payments, whichever came in first.
+        assertNull(findLaterDuplicate(earlier.copy(receivedAt = at("20:05")), listOf(later)))
+    }
+
     // What the duplicate adds to the original.
 
     @Test

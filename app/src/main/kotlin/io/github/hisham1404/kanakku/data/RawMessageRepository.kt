@@ -9,6 +9,7 @@ import io.github.hisham1404.kanakku.data.db.dedupeKey
 import io.github.hisham1404.kanakku.parser.OtpDetector
 import io.github.hisham1404.kanakku.parser.SenderIds
 import io.github.hisham1404.kanakku.parser.Sms
+import io.github.hisham1404.kanakku.parser.TransactionLikeness
 import kotlinx.coroutines.flow.Flow
 import java.time.Instant
 
@@ -37,16 +38,28 @@ data class IncomingSms(
 
 /**
  * Decides whether an SMS may be stored at all, before anything is written (CLAUDE.md rule 5).
- * Kanakku keeps a message only when it is not an OTP and comes from one of its bank or card
- * senders, matched by the header inside the sender ID ([SenderIds.bankOf]), leaving out the bank
- * headers that send nothing but OTPs.
+ * An OTP never is. Otherwise:
  *
- * Messages from any other sender are not stored, as the PRD's first step says ("Keep messages from
- * known bank and card senders"). The parser would send one that reads like a bank transaction to
- * the unknown queue (SmsOutcome.Unknown with no bank, from TransactionLikeness), and its docs say
- * the app stores those; Kanakku does not, so their text never reaches the database.
+ * - From one of Kanakku's bank and card senders, matched by the header inside the sender ID
+ *   ([SenderIds.bankOf]), every message is kept, for the parser to sort.
+ * - From any other business sender, such as a bank Kanakku has no templates for or a payment app,
+ *   a message is kept only when it reads like money moving in an account: the parser's own check,
+ *   [TransactionLikeness.looksLikeBankTransaction]. The parser reads it as SmsOutcome.Unknown with
+ *   no bank, so it waits in the unknown queue (decision 9) and its money is not lost.
+ * - From anyone else, nothing: a phone number is a person, and a short code or a sender that is
+ *   not in the header form is not a bank.
+ *
+ * Senders that send nothing but OTPs are never kept ([isOtpOnlySender]).
  */
 object RawMessageGate {
+    /**
+     * The gate's version. Raise it whenever the gate starts keeping messages it used to drop: the
+     * next catch-up then reads the whole inbox again (InboxScanner), so older messages it would now
+     * keep are found too. Version 1 kept only our bank and card senders; version 2 also keeps
+     * money moving from other business senders.
+     */
+    const val VERSION = 2
+
     /**
      * Bank headers that send nothing but OTPs, as the note on the headers in the parser's Banks.kt
      * says. The parser still counts them as bank headers, so an OTP its check misses, such as one
@@ -55,19 +68,44 @@ object RawMessageGate {
      */
     private val OTP_ONLY_HEADERS = setOf("ICICIO", "SBIOTP")
 
-    /** True when [sender] is a bank header that sends nothing but OTPs. */
-    fun isOtpOnlySender(sender: String): Boolean = SenderIds.header(sender) in OTP_ONLY_HEADERS
+    /**
+     * True when [sender] sends nothing but OTPs: one of the bank headers above, or any header with
+     * "OTP" in it, such as Federal Bank's FEDOTP. Nothing from them is kept, not even a message that
+     * also mentions money.
+     */
+    fun isOtpOnlySender(sender: String): Boolean {
+        val header = SenderIds.header(sender) ?: return false
+        return header in OTP_ONLY_HEADERS || "OTP" in header
+    }
 
-    /** True when messages from [sender] may be stored: one of our bank or card senders, and not an OTP-only one. */
-    fun keepsSender(sender: String): Boolean = SenderIds.bankOf(sender) != null && !isOtpOnlySender(sender)
+    /**
+     * True for a business sender ID in the TRAI form: an optional two-letter operator prefix, a
+     * six-character header with at least one letter, and an optional suffix letter, such as
+     * "AX-ABCDEF", "AXABCDEF", "ABCDEF" or "AX-ABCDEF-S". Every bank and card sender is one. A phone
+     * number, a short code such as "56767", or a name such as "Mango Pay" is not.
+     */
+    fun isBusinessHeader(sender: String): Boolean {
+        // SenderIds.header gives null for a phone number, the six characters for a sender in the
+        // TRAI form, and the whole sender for anything else, which then fails the length check.
+        val header = SenderIds.header(sender) ?: return false
+        return header.length == 6 && header.all { it in 'A'..'Z' || it in '0'..'9' } && header.any { it in 'A'..'Z' }
+    }
+
+    /**
+     * True when messages from [sender] may be kept, so an inbox scan reads their text: a business
+     * header ([isBusinessHeader]) that does not send only OTPs. Messages from anyone else are
+     * skipped unread.
+     */
+    fun mayKeepSender(sender: String): Boolean = isBusinessHeader(sender) && !isOtpOnlySender(sender)
 
     /** True when the SMS from [sender] with this [body] may be stored. */
     fun shouldStore(sender: String, body: String): Boolean {
-        if (!keepsSender(sender)) return false
-        // The parser's OTP check, on the body as the parser reads it: invisible characters dropped
+        if (!mayKeepSender(sender)) return false
+        // The parser's checks, on the body as the parser reads it: invisible characters dropped
         // and runs of spaces and line breaks squeezed, so a code split across lines is still found.
         val text = Sms(sender = sender, body = body, receivedAt = Instant.EPOCH).text
-        return !OtpDetector.isOtp(text)
+        if (OtpDetector.isOtp(text)) return false
+        return SenderIds.bankOf(sender) != null || TransactionLikeness.looksLikeBankTransaction(text)
     }
 }
 
@@ -84,8 +122,8 @@ class RawMessageRepository(
 ) {
     /**
      * Stores [sms] when [RawMessageGate] lets it through. Returns the new row id, or null when the
-     * message was dropped (an OTP, or not from one of our senders) or is already stored. Storing
-     * the same SMS again is harmless, so inbox scans can repeat.
+     * message was dropped (an OTP, or a message the gate does not keep) or is already stored.
+     * Storing the same SMS again is harmless, so inbox scans can repeat.
      */
     suspend fun save(sms: IncomingSms): Long? {
         if (!RawMessageGate.shouldStore(sms.sender, sms.body)) return null
@@ -117,7 +155,10 @@ class RawMessageRepository(
         )
     }
 
-    /** The unknown queue: messages from our banks that no template understood, newest first. */
+    /**
+     * The unknown queue, newest first: messages no template understood, from our banks or from other
+     * senders when they read like money moving, and messages that could not be saved (decision 10).
+     */
     fun unknownQueue(): Flow<List<RawMessageEntity>> = dao.observeWithStatus(ParseStatus.UNKNOWN)
 
     /** How many messages wait in the unknown queue, as it changes. */

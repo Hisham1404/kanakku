@@ -79,14 +79,21 @@ internal object SelfNames {
 
     /**
      * [text] without the remark of a narration: the part right after the reference in ICICI's
-     * "INF*INFT*<reference>*<remark>*" and in SBI's "MMT/IMPS/<reference>/<remark>/<name>". It is
-     * whatever the payer typed, such as "Rent" or "House Rent", and says why the money moved, not
-     * who sent it. The name after it stays. Any other text comes back as it is.
+     * "INF*INFT*<reference>*<remark>*" and "MMT*IMPS*<reference>*<remark>*", and in SBI's
+     * "MMT/IMPS/<reference>/<remark>/<name>". It is whatever the payer typed, such as "Rent", "Self"
+     * or "House Rent", and says why the money moved, not who sent it. The name after it stays. Any
+     * other text comes back as it is.
+     *
+     * One known case is left as it is: in SBI's four-part "MMT/IMPS/<reference>/<x>", x is always
+     * read as the remark, because a two-word remark such as HOUSE RENT and a two-word name look
+     * alike. So a payment from someone else written this way is not ruled out as a transfer; with
+     * nothing else linking the two sides, such a pair is WEAK and goes to review.
      */
     private fun withoutRemark(text: String?): String? {
         val narration = text?.trim() ?: return null
         val separator = when {
             narration.startsWith("INF*INFT*", ignoreCase = true) -> "*"
+            narration.startsWith("MMT*IMPS*", ignoreCase = true) -> "*"
             narration.startsWith("MMT/IMPS/", ignoreCase = true) -> "/"
             else -> return text
         }

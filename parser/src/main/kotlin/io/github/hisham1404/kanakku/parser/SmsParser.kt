@@ -39,6 +39,14 @@ class SmsParser(private val sets: List<TemplateSet> = TemplateSets.all) {
         return if (advert) SmsOutcome.Promotion(bank) else SmsOutcome.Unknown(bank)
     }
 
-    /** The version of each template set, keyed by its id. The app re-reads messages parsed by an older version. */
-    fun versions(): Map<String, Int> = sets.associate { it.id to it.version }
+    /**
+     * The version of each template set, keyed by its id, and the OTP detector's, keyed by
+     * [OtpDetector.VERSION_KEY]. The app reads a stored message again when the set that recognised
+     * it has a new version, and every stored message no template recognised when any version here
+     * changes. The detector runs before every set, so when its version changes the app reads every
+     * stored message again, whichever set recognised it. (`+` with a pair gives a copy of the map
+     * with one more entry.)
+     */
+    fun versions(): Map<String, Int> =
+        sets.associate { it.id to it.version } + (OtpDetector.VERSION_KEY to OtpDetector.VERSION)
 }

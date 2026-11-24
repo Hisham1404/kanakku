@@ -13,11 +13,13 @@ import io.github.hisham1404.kanakku.sms.SmsPermissions
 import kotlinx.coroutines.CancellationException
 
 /**
- * Scans the phone's SMS inbox and stores the bank and card messages it finds. SmsSync schedules
- * it: as the first full scan (input [KEY_FIRST_SCAN] true, which reports its progress), every
- * 6 hours, when you open the app, and soon after the receiver could not store a new SMS. A
- * catch-up also queues stored messages that still need the parser, including the ones a parser
- * update may read differently.
+ * Scans the phone's SMS inbox and stores the messages the store gate keeps. SmsSync schedules it:
+ * as the first full scan (input [KEY_FIRST_SCAN] true, which reports its progress), every 6 hours,
+ * when you open the app, and soon after the receiver could not store a new SMS. A catch-up reads
+ * the whole inbox once more after an update that lets the gate keep more (InboxScanner), which
+ * makes the first catch-up after that update the one full scan it needs. A catch-up also queues
+ * stored messages that still need the parser, including the ones a parser update may read
+ * differently.
  *
  * Without the READ_SMS permission there is nothing to read: a catch-up then succeeds without doing
  * anything, while the first scan fails with [KEY_PERMISSION_MISSING] so onboarding can ask again.
@@ -61,9 +63,12 @@ class CatchUpWorker(context: Context, params: WorkerParameters) : CoroutineWorke
      * messages that are already queued are not queued twice: messages stored but never parsed, such
      * as one the receiver saved just before Android stopped it, and messages an updated parser may
      * read differently (ParserUpgrade). If parse work is waiting, the next catch-up does this.
+     * First it runs a ledger rebuild that still waits, as a safety net for RebuildWorker: one that
+     * was stopped or failed leaves its request in settings.
      */
     private suspend fun queueWaitingMessages(container: AppContainer) {
         if (!container.parseQueue.isIdle()) return
+        container.parseRunner.rebuildLedgerIfNeeded()
         val stranded = container.rawMessages.pendingIds(limit = STRANDED_LIMIT)
         container.parseQueue.enqueue(stranded)
         container.parserUpgrade.queueRereads()
@@ -75,10 +80,10 @@ class CatchUpWorker(context: Context, params: WorkerParameters) : CoroutineWorke
         /** Input: true for the first full scan. */
         const val KEY_FIRST_SCAN = "first_scan"
 
-        /** Progress: how many of the bank messages found are stored so far. */
+        /** Progress: how many inbox rows have been read and saved so far. */
         const val KEY_DONE = "done"
 
-        /** Progress: how many bank messages the scan found in the inbox. */
+        /** Progress: how many rows the inbox holds for this scan, from every sender. */
         const val KEY_TOTAL = "total"
 
         /** Output of a failed first scan: true when Kanakku may not read SMS. */

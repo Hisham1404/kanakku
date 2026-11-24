@@ -1,6 +1,7 @@
 package io.github.hisham1404.kanakku.data.db
 
 import io.github.hisham1404.kanakku.parser.TxnHint
+import io.github.hisham1404.kanakku.parser.ledger.ReviewReason
 import org.junit.Test
 import java.time.LocalDate
 import kotlin.test.assertEquals
@@ -44,6 +45,16 @@ class ConvertersTest {
         TxnHint.entries.forEach { hint ->
             assertEquals(setOf(hint), Converters.textToHints(Converters.hintsToText(setOf(hint))))
         }
+    }
+
+    @Test
+    fun `review reasons are stored like hints, sorted by name, and every one survives the round trip`() {
+        assertEquals("", Converters.reviewToText(emptySet()))
+        assertEquals(emptySet<ReviewReason>(), Converters.textToReview(""))
+        assertEquals("CATEGORY,KIND_UNSURE", Converters.reviewToText(setOf(ReviewReason.KIND_UNSURE, ReviewReason.CATEGORY)))
+        val all = ReviewReason.entries.toSet()
+        assertEquals(all, Converters.textToReview(Converters.reviewToText(all)))
+        assertFailsWith<IllegalArgumentException> { Converters.textToReview("CATEGORY,NOT_A_REASON") }
     }
 
     @Test

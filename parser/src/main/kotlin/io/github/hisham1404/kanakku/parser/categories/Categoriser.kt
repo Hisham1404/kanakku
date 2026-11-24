@@ -26,7 +26,10 @@ enum class CategoryLayer {
     /** A payment to a person you have not labelled yet: filed under People until you review it. */
     PERSON_DEFAULT,
 
-    /** You chose the category on the row yourself. The app sets it; the categoriser never returns it. */
+    /**
+     * You chose the category on the row yourself. The ledger pipeline sets it from the category you
+     * chose (ByHand.categoryKey in the ledger package); the categoriser never returns it.
+     */
     MANUAL,
 
     /** No layer knew the payee, so the row waits in the review inbox with no category. */
@@ -150,7 +153,14 @@ class Categoriser(
         categorise(entry.kind, entry.counterparty, entry.vpa, entry.channel)
 
     private fun byKind(kind: Kind, categoryKey: String, merchant: CleanMerchant): CategoryDecision {
-        val reason = if (kind == Kind.FEE) "Bank fees always go to Fees and charges" else "ATM withdrawals always go to Cash"
+        // `when` names every kind (decision 6), so a kind given a fixed category later needs its own
+        // reason here instead of taking another kind's. Kinds with no fixed category never get here.
+        val reason = when (kind) {
+            Kind.FEE -> "Bank fees always go to Fees and charges"
+            Kind.CASH_WITHDRAWAL -> "ATM withdrawals always go to Cash"
+            Kind.SPEND, Kind.INCOME, Kind.SELF_TRANSFER, Kind.CARD_PAYMENT, Kind.REFUND, Kind.INVESTMENT ->
+                error("$kind has no fixed category")
+        }
         return CategoryDecision(categoryKey, CategoryLayer.KIND, FIXED_SCORE, reason, needsReview = false, merchant = merchant)
     }
 

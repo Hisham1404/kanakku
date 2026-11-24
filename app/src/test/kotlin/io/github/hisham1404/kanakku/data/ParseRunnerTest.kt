@@ -1,13 +1,10 @@
 package io.github.hisham1404.kanakku.data
 
 import io.github.hisham1404.kanakku.data.db.AccountEntity
-import io.github.hisham1404.kanakku.data.db.AccountType
-import io.github.hisham1404.kanakku.data.db.CategoryLayer
 import io.github.hisham1404.kanakku.data.db.MessageSource
 import io.github.hisham1404.kanakku.data.db.ParseStatus
 import io.github.hisham1404.kanakku.data.db.RawMessageEntity
 import io.github.hisham1404.kanakku.data.db.TransactionEntity
-import io.github.hisham1404.kanakku.data.db.TxnKind
 import io.github.hisham1404.kanakku.data.db.TxnSource
 import io.github.hisham1404.kanakku.parser.Bank
 import io.github.hisham1404.kanakku.parser.Channel
@@ -16,6 +13,10 @@ import io.github.hisham1404.kanakku.parser.Instrument
 import io.github.hisham1404.kanakku.parser.SmsParser
 import io.github.hisham1404.kanakku.parser.Template
 import io.github.hisham1404.kanakku.parser.TemplateSet
+import io.github.hisham1404.kanakku.parser.categories.CategoryLayer
+import io.github.hisham1404.kanakku.parser.ledger.AccountType
+import io.github.hisham1404.kanakku.parser.ledger.Kind
+import io.github.hisham1404.kanakku.parser.ledger.ReviewReason
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import java.time.LocalDate
@@ -27,13 +28,14 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * The parse step end to end with the real parser, against the in-memory DAO in Fakes.kt. Every
- * message is made up, in the shapes of the parser's fixtures.
+ * The parse step end to end with the real parser and ledger pipeline, against the in-memory DAOs
+ * in Fakes.kt. Every message is made up, in the shapes of the parser's fixtures.
  */
 class ParseRunnerTest {
     private var clock = 5_000L
-    private val dao = FakeParseDao()
-    private val runner = ParseRunner(dao, writer = TransactionWriter(now = { clock }), now = { clock })
+    private val ledger = FakeLedger { clock }
+    private val dao = ledger.dao
+    private val runner = ledger.runner()
 
     private val iciciBankVersion = SmsParser().versions().getValue("icici-bank")
     private val iciciCardVersion = SmsParser().versions().getValue("icici-card")
@@ -65,6 +67,7 @@ class ParseRunnerTest {
         dedupeKey = "key-$id",
     ).also(dao::add)
 
+    /** A row an earlier parser made from message [rawMessageId], as a newer one finds it stored. */
     private fun oldRow(rawMessageId: Long, amountPaise: Long) = TransactionEntity(
         rawMessageId = rawMessageId,
         source = TxnSource.SMS,
@@ -73,8 +76,12 @@ class ParseRunnerTest {
         accountDigits = "512",
         amountPaise = amountPaise,
         direction = Direction.DEBIT,
-        kind = TxnKind.SPEND,
+        kind = Kind.SPEND,
+        kindReason = "An earlier parse",
+        kindSure = false,
         channel = Channel.UPI,
+        counterparty = "ROHAN MEHRA",
+        reference = "604512398765",
         txnDate = LocalDate.of(2026, 11, 21),
         receivedAt = receivedAt,
         createdAt = 1,
@@ -101,8 +108,13 @@ class ParseRunnerTest {
         assertEquals("ROHAN MEHRA", row.counterparty)
         assertEquals("604512398765", row.reference)
         assertEquals(LocalDate.of(2026, 11, 21), row.txnDate)
-        assertEquals(TxnKind.SPEND, row.kind)
+        assertEquals(Kind.SPEND, row.kind)
+        // A payment to a person no one has labelled waits in People for review.
+        assertEquals("people", row.categoryKey)
+        assertEquals(CategoryLayer.PERSON_DEFAULT, row.categoryLayer)
+        assertTrue(ReviewReason.CATEGORY in row.reviewReasons)
         assertTrue(row.needsReview)
+        assertTrue(row.kindReason.isNotBlank())
     }
 
     @Test
@@ -129,52 +141,44 @@ class ParseRunnerTest {
     }
 
     @Test
-    fun `a message read by an older parser is read again, and its row is corrected in place`() = runTest {
+    fun `a message an older parser read differently has its row corrected in place, by a rebuild`() = runTest {
         stored(1, upiDebit)
         readByOlderVersion(1, ParseStatus.TRANSACTION, "icici-bank", iciciBankVersion)
-        val oldId = dao.insertTransaction(oldRow(rawMessageId = 1, amountPaise = 12_400))
+        val oldId = dao.insertTransaction(oldRow(rawMessageId = 1, amountPaise = 12_400).copy(handCategoryKey = "food", note = "lunch with Rohan"))
 
         runner.parse(listOf(1))
 
+        // The batch asked for a rebuild and queued it once; the rebuild runs as work of its own.
+        assertEquals(1, ledger.rebuildsQueued)
+        assertTrue(runner.rebuildLedgerIfNeeded())
+
         val row = dao.transactions.single()
-        assertEquals(124_000L, row.amountPaise)
         assertEquals(oldId, row.id)
+        assertEquals(124_000L, row.amountPaise)
+        // What you set by hand stays (decision 4), and the rows are worked out again.
+        assertEquals("food", row.categoryKey)
+        assertEquals(CategoryLayer.MANUAL, row.categoryLayer)
+        assertEquals("lunch with Rohan", row.note)
+        assertFalse(ReviewReason.CATEGORY in row.reviewReasons)
         assertEquals(iciciBankVersion, dao.messages.getValue(1).parserVersion)
+        assertFalse(ledger.settings.isLedgerRebuildNeeded())
     }
 
     @Test
-    fun `a newer parser keeps the row's id, your category and note, and its transfer link`() = runTest {
+    fun `a newer parser that reads a message as before leaves its row as it is`() = runTest {
         stored(1, upiDebit)
+        runner.parse(listOf(1))
+        val first = dao.transactions.single()
         readByOlderVersion(1, ParseStatus.TRANSACTION, "icici-bank", iciciBankVersion)
-        stored(2, "made-up text for the other side of the transfer", sender = "VM-SBIUPI-S")
-        val rowId = dao.insertTransaction(
-            oldRow(rawMessageId = 1, amountPaise = 12_400).copy(
-                categoryKey = "food",
-                categoryLayer = CategoryLayer.MANUAL,
-                needsReview = false,
-                note = "lunch with Rohan",
-            ),
-        )
-        val otherSideId = dao.insertTransaction(oldRow(rawMessageId = 2, amountPaise = 124_000).copy(bank = Bank.SBI, direction = Direction.CREDIT))
-        dao.transactions.replaceAll { row ->
-            when (row.id) {
-                rowId -> row.copy(linkedTxnId = otherSideId)
-                otherSideId -> row.copy(linkedTxnId = rowId)
-                else -> row
-            }
-        }
 
+        clock = 9_000L
         runner.parse(listOf(1))
 
-        val row = dao.transactions.single { it.rawMessageId == 1L }
-        assertEquals(rowId, row.id)
-        assertEquals(124_000L, row.amountPaise)
-        assertEquals("food", row.categoryKey)
-        assertEquals(CategoryLayer.MANUAL, row.categoryLayer)
-        assertFalse(row.needsReview)
-        assertEquals("lunch with Rohan", row.note)
-        assertEquals(otherSideId, row.linkedTxnId)
-        assertEquals(rowId, dao.transactions.single { it.id == otherSideId }.linkedTxnId)
+        assertEquals(listOf(first), dao.transactions)
+        assertEquals(iciciBankVersion, dao.messages.getValue(1).parserVersion)
+        assertEquals(9_000L, dao.messages.getValue(1).parsedAt)
+        assertFalse(ledger.settings.isLedgerRebuildNeeded())
+        assertEquals(0, ledger.rebuildsQueued)
     }
 
     @Test
@@ -187,6 +191,10 @@ class ParseRunnerTest {
 
         assertEquals(ParseStatus.UNKNOWN, dao.messages.getValue(1).parseStatus)
         assertTrue(dao.transactions.isEmpty())
+        // The rebuild that puts right any row linked to it is queued, and runs.
+        assertEquals(1, ledger.rebuildsQueued)
+        assertTrue(runner.rebuildLedgerIfNeeded())
+        assertFalse(ledger.settings.isLedgerRebuildNeeded())
     }
 
     @Test
@@ -198,6 +206,26 @@ class ParseRunnerTest {
 
         assertNull(dao.messages[1])
         assertTrue(dao.transactions.isEmpty())
+    }
+
+    @Test
+    fun `a stored transaction that the OTP detector now reads as an OTP is forgotten by a rebuild, not kept`() = runTest {
+        // An older detector let this OTP through as a card payment, and its set is still at the same version.
+        stored(1, "Your OTP is 482913 for Rs 1,500.00 to be debited from ICICI Bank Credit Card XX4001", sender = "AD-ICICIT-S")
+        dao.messages[1] = dao.messages.getValue(1).copy(
+            parseStatus = ParseStatus.TRANSACTION,
+            parserSet = "icici-card",
+            parserVersion = iciciCardVersion,
+            parsedAt = 100,
+        )
+        dao.insertTransaction(oldRow(rawMessageId = 1, amountPaise = 150_000))
+        ledger.settings.markLedgerRebuildNeeded()
+
+        assertTrue(runner.rebuildLedgerIfNeeded())
+
+        assertNull(dao.messages[1], "An OTP is never kept (CLAUDE.md rule 5)")
+        assertTrue(dao.transactions.isEmpty())
+        assertFalse(ledger.settings.isLedgerRebuildNeeded(), "The rebuild that forgot it asks for no other")
     }
 
     @Test
@@ -366,7 +394,87 @@ class ParseRunnerTest {
 
         assertEquals(1, failed)
         assertEquals(ParseStatus.PENDING, dao.messages.getValue(1).parseStatus)
+        assertTrue(dao.transactions.isEmpty())
         assertEquals(ParseStatus.UNKNOWN, dao.messages.getValue(2).parseStatus)
+    }
+
+    @Test
+    fun `a message that fails to save three times moves to the unknown queue`() = runTest {
+        stored(1, upiDebit)
+        dao.failSavingMessageId = 1
+
+        repeat(2) { assertEquals(1, runner.parse(listOf(1))) }
+        assertEquals(ParseStatus.PENDING, dao.messages.getValue(1).parseStatus)
+
+        assertEquals(1, runner.parse(listOf(1)))
+
+        val message = dao.messages.getValue(1)
+        assertEquals(ParseStatus.UNKNOWN, message.parseStatus)
+        assertEquals(3, message.saveFailures)
+        // The error's class name, never its text.
+        assertEquals("IllegalStateException", message.failureReason)
+        assertTrue(dao.messagesWithStatus(ParseStatus.PENDING).isEmpty())
+        assertTrue(dao.transactions.isEmpty())
+    }
+
+    @Test
+    fun `a message read before that keeps failing to save keeps its status and its row`() = runTest {
+        stored(1, upiDebit)
+        readByOlderVersion(1, ParseStatus.TRANSACTION, "icici-bank", iciciBankVersion)
+        val rowId = dao.insertTransaction(oldRow(rawMessageId = 1, amountPaise = 124_000))
+        dao.failSavingMessageId = 1
+
+        repeat(3) { assertEquals(1, runner.parse(listOf(1))) }
+
+        val message = dao.messages.getValue(1)
+        assertEquals(ParseStatus.TRANSACTION, message.parseStatus)
+        assertEquals(3, message.saveFailures)
+        assertEquals(rowId, dao.transactions.single().id)
+    }
+
+    @Test
+    fun `a save that works clears the count of failed ones`() = runTest {
+        stored(1, upiDebit)
+        dao.failSavingMessageId = 1
+        runner.parse(listOf(1))
+        assertEquals(1, dao.messages.getValue(1).saveFailures)
+
+        dao.failSavingMessageId = null
+        assertEquals(0, runner.parse(listOf(1)))
+
+        val message = dao.messages.getValue(1)
+        assertEquals(ParseStatus.TRANSACTION, message.parseStatus)
+        assertEquals(0, message.saveFailures)
+        assertNull(message.failureReason)
+    }
+
+    @Test
+    fun `money moving from a sender Kanakku has no templates for goes to the unknown queue`() = runTest {
+        stored(1, "Rs 250.00 debited from your A/c XX1234 on 21-11-2026 via UPI to MANGO MART. Ref 604512398775.", sender = "AX-HILLBK-S")
+
+        runner.parse(listOf(1))
+
+        val message = dao.messages.getValue(1)
+        assertEquals(ParseStatus.UNKNOWN, message.parseStatus)
+        assertNull(message.parserSet)
+        assertTrue(dao.transactions.isEmpty())
+    }
+
+    @Test
+    fun `a change made while a rebuild reads its inputs is not cleared by that rebuild`() = runTest {
+        stored(1, upiDebit)
+        runner.parse(listOf(1))
+        ledger.settings.markLedgerRebuildNeeded()
+        // Your names change after the rebuild has read its request, while it reads your names.
+        ledger.settingsDao.beforeGet = { key ->
+            if (key == SettingsRepository.KEY_SELF_NAMES) {
+                ledger.settingsDao.values[SettingsRepository.KEY_LEDGER_REBUILD] = "a later request"
+            }
+        }
+
+        assertTrue(runner.rebuildLedgerIfNeeded())
+
+        assertEquals("a later request", ledger.settings.ledgerRebuildRequest())
     }
 
     @Test
@@ -374,7 +482,7 @@ class ParseRunnerTest {
         val broken = object : TemplateSet(id = "broken", bank = Bank.ICICI, version = 1) {
             override val templates = listOf(Template("explodes", ".+") { _, _ -> error("a parser bug") })
         }
-        val runnerWithBrokenParser = ParseRunner(dao, parser = SmsParser(listOf(broken)), now = { clock })
+        val runnerWithBrokenParser = ledger.runner(parser = SmsParser(listOf(broken)))
         stored(1, upiDebit)
 
         assertEquals(0, runnerWithBrokenParser.parse(listOf(1)))
@@ -389,7 +497,7 @@ class ParseRunnerTest {
         val broken = object : TemplateSet(id = "icici-bank", bank = Bank.ICICI, version = iciciBankVersion + 1) {
             override val templates = listOf(Template("explodes", ".+") { _, _ -> error("a parser bug") })
         }
-        val runnerWithBrokenParser = ParseRunner(dao, parser = SmsParser(listOf(broken)), now = { clock })
+        val runnerWithBrokenParser = ledger.runner(parser = SmsParser(listOf(broken)))
         stored(1, upiDebit)
         readByOlderVersion(1, ParseStatus.TRANSACTION, "icici-bank", iciciBankVersion + 1)
         val rowId = dao.insertTransaction(oldRow(rawMessageId = 1, amountPaise = 124_000))
@@ -398,5 +506,21 @@ class ParseRunnerTest {
 
         assertEquals(ParseStatus.TRANSACTION, dao.messages.getValue(1).parseStatus)
         assertEquals(rowId, dao.transactions.single().id)
+    }
+
+    @Test
+    fun `when the parser fails during a rebuild, the rebuild waits and no row is lost`() = runTest {
+        stored(1, upiDebit)
+        runner.parse(listOf(1))
+        val row = dao.transactions.single()
+        val broken = object : TemplateSet(id = "icici-bank", bank = Bank.ICICI, version = iciciBankVersion) {
+            override val templates = listOf(Template("explodes", ".+") { _, _ -> error("a parser bug") })
+        }
+        ledger.settings.markLedgerRebuildNeeded()
+
+        assertFalse(ledger.runner(parser = SmsParser(listOf(broken))).rebuildLedgerIfNeeded())
+
+        assertEquals(listOf(row), dao.transactions)
+        assertTrue(ledger.settings.isLedgerRebuildNeeded())
     }
 }

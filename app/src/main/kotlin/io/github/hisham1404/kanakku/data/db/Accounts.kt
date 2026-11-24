@@ -13,10 +13,8 @@ import androidx.room3.Relation
 import androidx.room3.Transaction
 import androidx.room3.Update
 import io.github.hisham1404.kanakku.parser.Bank
+import io.github.hisham1404.kanakku.parser.ledger.AccountType
 import kotlinx.coroutines.flow.Flow
-
-/** What kind of place money is kept in. */
-enum class AccountType { BANK_ACCOUNT, CREDIT_CARD, CASH }
 
 /** Last digits as a person types them: 3 to 6 ASCII digits. Not \d, which takes any script's digits on the phone. */
 private val LAST_DIGITS = Regex("[0-9]{3,6}")
@@ -27,6 +25,8 @@ private val LAST_DIGITS = Regex("[0-9]{3,6}")
  * A Room entity is a class that Room maps to a table: each property is a column, and Room writes
  * the SQL that creates the table and reads and writes its rows.
  *
+ * @property type a bank account, a credit card or cash: the parser's [AccountType], stored as its
+ *   name, so the ledger rules and the database use one enum (decision 6).
  * @property bank the parser's [Bank], stored as its name. Null for cash, and for an account at a
  *   bank Kanakku has no templates for.
  * @property digits the last digits as you entered them, 3 to 6 of them. Banks print 3, 4 or 6

@@ -1,14 +1,25 @@
 package io.github.hisham1404.kanakku.data
 
+import io.github.hisham1404.kanakku.data.db.ParseStatus
+import io.github.hisham1404.kanakku.parser.Sms
+import io.github.hisham1404.kanakku.parser.SmsParser
 import org.junit.Test
+import java.time.Instant
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-/** Every message is made up, in the shapes of the parser's fixtures. */
+/** Every message and sender is made up, in the shapes of the parser's fixtures. */
 class RawMessageGateTest {
     private val iciciAlert =
         "ICICI Bank Acct XX512 debited for Rs 1,240.00 on 21-Nov-26; ROHAN MEHRA credited. UPI:604512398765. " +
             "Call 1800000000 for dispute. SMS BLOCK 512 to 9000000000."
+
+    /** Money moving in an account, from a bank Kanakku has no templates for. */
+    private val otherBankAlert = "Rs 250.00 debited from your A/c XX1234 on 21-11-2026 via UPI to MANGO MART. Ref 604512398775."
+
+    /** A payment sent through a UPI app, whose bank names no account, only the UPI reference. */
+    private val upiAppAlert = "You have sent Rs.250.00 to KAVYA VERMA using Mango Pay app. UPI Reference: 604512398792"
 
     @Test
     fun `an alert from one of our banks is stored, whatever the sender's prefix and suffix`() {
@@ -62,13 +73,51 @@ class RawMessageGateTest {
     }
 
     @Test
-    fun `an alert from a bank Kanakku has no templates for is not stored either`() {
-        // Decided: only our bank and card senders are stored (the PRD's filter step). The parser
-        // alone would send this to the unknown queue as Unknown(bank = null); see RawMessageGate.
+    fun `money moving in an account, from a business sender Kanakku has no templates for, is stored`() {
+        listOf("AX-HILLBK-S", "VM-HILLBK", "HILLBK", "JD-MNGPAY-T").forEach { sender ->
+            assertTrue(RawMessageGate.shouldStore(sender, otherBankAlert), sender)
+        }
+        assertTrue(RawMessageGate.shouldStore("JD-MNGPAY-T", upiAppAlert))
+    }
+
+    @Test
+    fun `every message the gate keeps from such a sender, the parser sends to the unknown queue`() {
+        listOf("AX-HILLBK-S" to otherBankAlert, "JD-MNGPAY-T" to upiAppAlert).forEach { (sender, body) ->
+            assertTrue(RawMessageGate.shouldStore(sender, body), sender)
+            val outcome = SmsParser().parse(Sms(sender = sender, body = body, receivedAt = Instant.EPOCH))
+            assertEquals(ParseStatus.UNKNOWN, ParseStatus.of(outcome), sender)
+        }
+    }
+
+    @Test
+    fun `from other business senders, a message that only mentions money is not stored`() {
+        // A money word and an amount, but no account digits and no UPI reference.
+        assertFalse(RawMessageGate.shouldStore("AX-HILLBK-S", "Get Rs 500 cashback on bills paid before 30 Nov. T&C apply."))
+        assertFalse(RawMessageGate.shouldStore("VK-MYSHOP-S", "Rs 1,299.00 paid for order A1234. It will arrive tomorrow."))
+    }
+
+    @Test
+    fun `a phone number, a short code or a sender that is not a header is never kept, whatever the message says`() {
+        listOf("+919000000000", "9000000000", "1800000000", "56767", "AX-567670", "Mango Pay").forEach { sender ->
+            assertFalse(RawMessageGate.mayKeepSender(sender), sender)
+            assertFalse(RawMessageGate.shouldStore(sender, otherBankAlert), sender)
+        }
+    }
+
+    @Test
+    fun `a sender with OTP in its header is never kept, even when the message reads like money`() {
+        listOf("AX-FEDOTP-S", "JM-HILOTP").forEach { sender ->
+            assertFalse(RawMessageGate.mayKeepSender(sender), sender)
+            assertFalse(RawMessageGate.shouldStore(sender, otherBankAlert), sender)
+        }
+    }
+
+    @Test
+    fun `an OTP that also mentions money is not stored from another business sender either`() {
         assertFalse(
             RawMessageGate.shouldStore(
                 "AX-HILLBK-S",
-                "Rs 250.00 debited from your A/c XX1234 on 21-11-2026 via UPI to MANGO MART. Ref 604512398775.",
+                "Your OTP is 482913 for Rs 1,500.00 to be debited from A/c XX1234. Do not share it with anyone.",
             ),
         )
     }

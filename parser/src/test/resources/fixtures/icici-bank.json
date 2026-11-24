@@ -136,6 +136,21 @@
       }
     },
     {
+      "name": "money received by IMPS, Info code with a remark and no name",
+      "sender": "AX-ICICIT-S",
+      "receivedAt": "2026-11-19T12:00:00+05:30",
+      "body": "ICICI Bank Account XX512 credited:Rs. 12,000.00 on 19-Nov-26. Info MMT*IMPS*604512398803*Self*. Available Balance is Rs. 52,120.55.",
+      "expect": {
+        "outcome": "recognised",
+        "template": "credit-with-info",
+        "transaction": {
+          "instrument": "BANK_ACCOUNT", "accountDigits": "512", "amountPaise": 1200000,
+          "direction": "CREDIT", "channel": "IMPS", "counterparty": "MMT*IMPS*604512398803*Self*",
+          "date": "2026-11-19", "balancePaise": 5212055
+        }
+      }
+    },
+    {
       "name": "dividend received by ACH is not a mandate debit",
       "sender": "AX-ICICIT-S",
       "receivedAt": "2026-11-21T11:00:00+05:30",
@@ -348,6 +363,27 @@
       "sender": "JX-ICICIO-S",
       "body": "482913 is One-Time Password for INR 450.00 transaction towards STARLINE CINEMAS using ICICI Bank Credit Card XX4001. OTPs are SECRET. DO NOT disclose it to anyone.",
       "expect": { "outcome": "otp" }
+    },
+    {
+      "name": "OTP that also names the money to be debited is never stored",
+      "sender": "JX-ICICIT-S",
+      "body": "Your OTP is 482913 for Rs 1,500.00 to be debited from ICICI Bank Credit Card XX4001. Do not share it with anyone.",
+      "expect": { "outcome": "otp" }
+    },
+    {
+      "name": "UPI payment that only warns never to share your OTP stays a transaction",
+      "sender": "AX-ICICIT-S",
+      "receivedAt": "2026-11-21T10:15:00+05:30",
+      "body": "ICICI Bank Acct XX512 debited for Rs 1,240.00 on 21-Nov-26; MANGO MART credited. UPI:604512398765. Never share your OTP with anyone. Call 1800000000 for dispute.",
+      "expect": {
+        "outcome": "recognised",
+        "template": "upi-debit",
+        "transaction": {
+          "instrument": "BANK_ACCOUNT", "accountDigits": "512", "amountPaise": 124000,
+          "direction": "DEBIT", "channel": "UPI", "counterparty": "MANGO MART",
+          "reference": "604512398765", "date": "2026-11-21"
+        }
+      }
     },
     {
       "name": "advert from a promotional sender",

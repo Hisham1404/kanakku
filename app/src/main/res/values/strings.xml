@@ -303,6 +303,8 @@
     <string name="settings_back_up">Back up to a file</string>
     <string name="settings_back_up_subtitle">Encrypted. Last backup: never</string>
     <string name="settings_delete_everything">Delete everything</string>
+    <string name="settings_data_check">Data check</string>
+    <string name="settings_data_check_subtitle">Counts from the database. No message text.</string>
     <string name="settings_ledger">Ledger</string>
     <string name="settings_your_names">Your names on bank messages</string>
     <string name="settings_categories">Categories</string>
@@ -325,4 +327,32 @@
     <string name="settings_about_line">Kanakku %1$s. Works offline: no internet permission.</string>
     <!-- A short message for a row whose screen is not built yet. -->
     <string name="not_built_yet">Not built yet</string>
+
+    <!-- Data check: counts from the database, for checking the phone. Numbers only. -->
+    <string name="data_check_title">Data check</string>
+    <string name="data_check_messages">Messages stored</string>
+    <string name="data_check_status_pending">Waiting for the parser</string>
+    <string name="data_check_status_transaction">Transactions</string>
+    <string name="data_check_status_notice">Notices</string>
+    <string name="data_check_status_card_bill">Card bills</string>
+    <string name="data_check_status_declined">Declined</string>
+    <string name="data_check_status_unknown">Unknown</string>
+    <string name="data_check_status_promotion">Adverts</string>
+    <string name="data_check_failed_saves">Last save failed</string>
+    <string name="data_check_ledger">Ledger</string>
+    <string name="data_check_transactions">Transactions</string>
+    <string name="data_check_duplicates">Duplicates set aside</string>
+    <string name="data_check_possible_duplicates">Possible duplicates, kept for review</string>
+    <string name="data_check_derived">Card sides Kanakku added</string>
+    <string name="data_check_pairs">Pairs</string>
+    <string name="data_check_pair_transfer">Transfers</string>
+    <string name="data_check_pair_card_bill">Card bill payments</string>
+    <string name="data_check_pair_atm_reversal">ATM reversals</string>
+    <string name="data_check_pair_reversal">Reversals</string>
+    <!-- "9 strong, 1 weak" -->
+    <string name="data_check_pair_counts">%1$s strong, %2$s weak</string>
+    <string name="data_check_inbox">Inbox</string>
+    <string name="data_check_last_scan">Last scan</string>
+    <string name="data_check_never">Not yet</string>
+    <string name="data_check_failed">Could not read the database.</string>
 </resources>

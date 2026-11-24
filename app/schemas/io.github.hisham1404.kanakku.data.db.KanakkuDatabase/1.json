@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 1,
-    "identityHash": "f303c7c5ac1514d4d40c13f7f26054da",
+    "identityHash": "0333ed251fb32e4bb42962e2bcd245c0",
     "entities": [
       {
         "tableName": "accounts",
@@ -123,7 +123,7 @@
       },
       {
         "tableName": "raw_messages",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `sender` TEXT NOT NULL, `body` TEXT NOT NULL, `received_at` INTEGER NOT NULL, `sent_at` INTEGER, `sub_id` INTEGER, `source` TEXT NOT NULL, `dedupe_key` TEXT NOT NULL, `parse_status` TEXT NOT NULL, `parser_set` TEXT, `parser_version` INTEGER, `parsed_at` INTEGER)",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `sender` TEXT NOT NULL, `body` TEXT NOT NULL, `received_at` INTEGER NOT NULL, `sent_at` INTEGER, `sub_id` INTEGER, `source` TEXT NOT NULL, `dedupe_key` TEXT NOT NULL, `parse_status` TEXT NOT NULL, `parser_set` TEXT, `parser_version` INTEGER, `parsed_at` INTEGER, `save_failures` INTEGER NOT NULL, `failure_reason` TEXT)",
         "fields": [
           {
             "fieldPath": "id",
@@ -191,6 +191,17 @@
             "fieldPath": "parsedAt",
             "columnName": "parsed_at",
             "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "saveFailures",
+            "columnName": "save_failures",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "failureReason",
+            "columnName": "failure_reason",
+            "affinity": "TEXT"
           }
         ],
         "primaryKey": {
@@ -222,7 +233,7 @@
       },
       {
         "tableName": "transactions",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `raw_message_id` INTEGER, `source` TEXT NOT NULL, `account_id` INTEGER, `bank` TEXT, `instrument` TEXT, `account_digits` TEXT, `amount_paise` INTEGER NOT NULL, `direction` TEXT NOT NULL, `kind` TEXT NOT NULL, `kind_reason` TEXT, `kind_sure` INTEGER NOT NULL, `channel` TEXT, `counterparty` TEXT, `vpa` TEXT, `reference` TEXT, `hints` TEXT NOT NULL, `txn_date` TEXT NOT NULL, `received_at` INTEGER NOT NULL, `merchant_key` TEXT, `merchant_name` TEXT, `category_key` TEXT, `category_layer` TEXT NOT NULL, `category_score` REAL, `needs_review` INTEGER NOT NULL, `linked_txn_id` INTEGER, `derived` INTEGER NOT NULL, `excluded` INTEGER NOT NULL, `note` TEXT, `created_at` INTEGER NOT NULL, `updated_at` INTEGER NOT NULL, FOREIGN KEY(`raw_message_id`) REFERENCES `raw_messages`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT , FOREIGN KEY(`account_id`) REFERENCES `accounts`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL , FOREIGN KEY(`linked_txn_id`) REFERENCES `transactions`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL )",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `raw_message_id` INTEGER, `source` TEXT NOT NULL, `account_id` INTEGER, `account_type` TEXT, `bank` TEXT, `instrument` TEXT, `account_digits` TEXT, `amount_paise` INTEGER NOT NULL, `direction` TEXT NOT NULL, `kind` TEXT NOT NULL, `kind_reason` TEXT NOT NULL, `kind_sure` INTEGER NOT NULL, `channel` TEXT NOT NULL, `counterparty` TEXT, `vpa` TEXT, `reference` TEXT, `hints` TEXT NOT NULL, `balance_paise` INTEGER, `available_limit_paise` INTEGER, `txn_date` TEXT NOT NULL, `received_at` INTEGER NOT NULL, `link_type` TEXT, `link_strength` TEXT, `link_reason` TEXT, `duplicate_of` INTEGER, `duplicate_sure` INTEGER, `duplicate_reason` TEXT, `merchant_key` TEXT, `merchant_name` TEXT, `category_key` TEXT, `category_layer` TEXT, `category_score` REAL, `category_reason` TEXT, `review_reasons` TEXT NOT NULL, `needs_review` INTEGER NOT NULL, `linked_txn_id` INTEGER, `derived` INTEGER NOT NULL, `excluded` INTEGER NOT NULL, `hand_kind` TEXT, `hand_linked_id` INTEGER, `hand_unlinked` INTEGER NOT NULL, `hand_category_key` TEXT, `hand_counted` INTEGER, `note` TEXT, `created_at` INTEGER NOT NULL, `updated_at` INTEGER NOT NULL, FOREIGN KEY(`raw_message_id`) REFERENCES `raw_messages`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT , FOREIGN KEY(`account_id`) REFERENCES `accounts`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL , FOREIGN KEY(`linked_txn_id`) REFERENCES `transactions`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL DEFERRABLE INITIALLY DEFERRED, FOREIGN KEY(`duplicate_of`) REFERENCES `transactions`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL DEFERRABLE INITIALLY DEFERRED, FOREIGN KEY(`hand_linked_id`) REFERENCES `transactions`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL DEFERRABLE INITIALLY DEFERRED)",
         "fields": [
           {
             "fieldPath": "id",
@@ -245,6 +256,11 @@
             "fieldPath": "accountId",
             "columnName": "account_id",
             "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "accountType",
+            "columnName": "account_type",
+            "affinity": "TEXT"
           },
           {
             "fieldPath": "bank",
@@ -282,7 +298,8 @@
           {
             "fieldPath": "kindReason",
             "columnName": "kind_reason",
-            "affinity": "TEXT"
+            "affinity": "TEXT",
+            "notNull": true
           },
           {
             "fieldPath": "kindSure",
@@ -293,7 +310,8 @@
           {
             "fieldPath": "channel",
             "columnName": "channel",
-            "affinity": "TEXT"
+            "affinity": "TEXT",
+            "notNull": true
           },
           {
             "fieldPath": "counterparty",
@@ -317,6 +335,16 @@
             "notNull": true
           },
           {
+            "fieldPath": "balancePaise",
+            "columnName": "balance_paise",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "availableLimitPaise",
+            "columnName": "available_limit_paise",
+            "affinity": "INTEGER"
+          },
+          {
             "fieldPath": "txnDate",
             "columnName": "txn_date",
             "affinity": "TEXT",
@@ -327,6 +355,36 @@
             "columnName": "received_at",
             "affinity": "INTEGER",
             "notNull": true
+          },
+          {
+            "fieldPath": "linkType",
+            "columnName": "link_type",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "linkStrength",
+            "columnName": "link_strength",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "linkReason",
+            "columnName": "link_reason",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "duplicateOf",
+            "columnName": "duplicate_of",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "duplicateSure",
+            "columnName": "duplicate_sure",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "duplicateReason",
+            "columnName": "duplicate_reason",
+            "affinity": "TEXT"
           },
           {
             "fieldPath": "merchantKey",
@@ -346,13 +404,23 @@
           {
             "fieldPath": "categoryLayer",
             "columnName": "category_layer",
-            "affinity": "TEXT",
-            "notNull": true
+            "affinity": "TEXT"
           },
           {
             "fieldPath": "categoryScore",
             "columnName": "category_score",
             "affinity": "REAL"
+          },
+          {
+            "fieldPath": "categoryReason",
+            "columnName": "category_reason",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "reviewReasons",
+            "columnName": "review_reasons",
+            "affinity": "TEXT",
+            "notNull": true
           },
           {
             "fieldPath": "needsReview",
@@ -376,6 +444,32 @@
             "columnName": "excluded",
             "affinity": "INTEGER",
             "notNull": true
+          },
+          {
+            "fieldPath": "handKind",
+            "columnName": "hand_kind",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "handLinkedId",
+            "columnName": "hand_linked_id",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "handUnlinked",
+            "columnName": "hand_unlinked",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "handCategoryKey",
+            "columnName": "hand_category_key",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "handCounted",
+            "columnName": "hand_counted",
+            "affinity": "INTEGER"
           },
           {
             "fieldPath": "note",
@@ -422,6 +516,15 @@
             "createSql": "CREATE INDEX IF NOT EXISTS `index_transactions_txn_date` ON `${TABLE_NAME}` (`txn_date`)"
           },
           {
+            "name": "index_transactions_received_at",
+            "unique": false,
+            "columnNames": [
+              "received_at"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_transactions_received_at` ON `${TABLE_NAME}` (`received_at`)"
+          },
+          {
             "name": "index_transactions_reference",
             "unique": false,
             "columnNames": [
@@ -440,13 +543,32 @@
             "createSql": "CREATE INDEX IF NOT EXISTS `index_transactions_linked_txn_id` ON `${TABLE_NAME}` (`linked_txn_id`)"
           },
           {
-            "name": "index_transactions_raw_message_id",
+            "name": "index_transactions_duplicate_of",
             "unique": false,
             "columnNames": [
-              "raw_message_id"
+              "duplicate_of"
             ],
             "orders": [],
-            "createSql": "CREATE INDEX IF NOT EXISTS `index_transactions_raw_message_id` ON `${TABLE_NAME}` (`raw_message_id`)"
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_transactions_duplicate_of` ON `${TABLE_NAME}` (`duplicate_of`)"
+          },
+          {
+            "name": "index_transactions_hand_linked_id",
+            "unique": false,
+            "columnNames": [
+              "hand_linked_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_transactions_hand_linked_id` ON `${TABLE_NAME}` (`hand_linked_id`)"
+          },
+          {
+            "name": "index_transactions_raw_message_id_derived",
+            "unique": true,
+            "columnNames": [
+              "raw_message_id",
+              "derived"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_transactions_raw_message_id_derived` ON `${TABLE_NAME}` (`raw_message_id`, `derived`)"
           }
         ],
         "foreignKeys": [
@@ -482,12 +604,34 @@
             "referencedColumns": [
               "id"
             ]
+          },
+          {
+            "table": "transactions",
+            "onDelete": "SET NULL",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "duplicate_of"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          },
+          {
+            "table": "transactions",
+            "onDelete": "SET NULL",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "hand_linked_id"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
           }
         ]
       },
       {
         "tableName": "categories",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`key` TEXT NOT NULL, `display_name` TEXT NOT NULL, `glyph` TEXT NOT NULL, `sort_order` INTEGER NOT NULL, `archived` INTEGER NOT NULL, PRIMARY KEY(`key`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`key` TEXT NOT NULL, `display_name` TEXT NOT NULL, `description` TEXT NOT NULL, `sort_order` INTEGER NOT NULL, `archived` INTEGER NOT NULL, PRIMARY KEY(`key`))",
         "fields": [
           {
             "fieldPath": "key",
@@ -502,8 +646,8 @@
             "notNull": true
           },
           {
-            "fieldPath": "glyph",
-            "columnName": "glyph",
+            "fieldPath": "description",
+            "columnName": "description",
             "affinity": "TEXT",
             "notNull": true
           },
@@ -589,11 +733,23 @@
       },
       {
         "tableName": "merchant_memory",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`key` TEXT NOT NULL, `category_key` TEXT NOT NULL, `conflicted` INTEGER NOT NULL, `updated_at` INTEGER NOT NULL, PRIMARY KEY(`key`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`key_type` TEXT NOT NULL, `key` TEXT NOT NULL, `given_key` TEXT NOT NULL, `category_key` TEXT NOT NULL, `labelled_on` TEXT NOT NULL, `conflicted` INTEGER NOT NULL, `from_person` INTEGER NOT NULL, `updated_at` INTEGER NOT NULL, PRIMARY KEY(`key_type`, `key`))",
         "fields": [
+          {
+            "fieldPath": "keyType",
+            "columnName": "key_type",
+            "affinity": "TEXT",
+            "notNull": true
+          },
           {
             "fieldPath": "key",
             "columnName": "key",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "givenKey",
+            "columnName": "given_key",
             "affinity": "TEXT",
             "notNull": true
           },
@@ -604,8 +760,20 @@
             "notNull": true
           },
           {
+            "fieldPath": "labelledOn",
+            "columnName": "labelled_on",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
             "fieldPath": "conflicted",
             "columnName": "conflicted",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "fromPerson",
+            "columnName": "from_person",
             "affinity": "INTEGER",
             "notNull": true
           },
@@ -619,6 +787,7 @@
         "primaryKey": {
           "autoGenerate": false,
           "columnNames": [
+            "key_type",
             "key"
           ]
         }
@@ -749,7 +918,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'f303c7c5ac1514d4d40c13f7f26054da')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '0333ed251fb32e4bb42962e2bcd245c0')"
     ]
   }
 }

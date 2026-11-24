@@ -25,8 +25,10 @@ class ParseWorker(context: Context, params: WorkerParameters) : CoroutineWorker(
         if (rowIds.isEmpty()) return Result.success()
         return try {
             val failed = applicationContext.appContainer.parseRunner.parse(rowIds)
-            // Rows that failed stay PENDING, and a later catch-up queues them again. Only when every
-            // row failed is something wider wrong, such as the database, so then try again later.
+            // Rows that failed stay as they were, and a later catch-up queues them again; at its third
+            // failure, a row waiting for its first parse goes to the unknown queue (ParseRunner).
+            // Only when every row failed is something wider wrong, such as the database, so then
+            // try again later.
             if (failed < rowIds.size) Result.success() else retryOrGiveUp()
         } catch (e: CancellationException) {
             throw e // Android stopped the work; WorkManager runs it again later

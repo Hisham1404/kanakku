@@ -16,14 +16,17 @@ import java.io.File
 /**
  * The app's database, encrypted with SQLCipher (CLAUDE.md rule 7).
  *
- * Version 1 is the first schema ever installed; the app had not been installed before it, so it
- * needed no migration. From the first install on, every schema change needs a migration
- * (CLAUDE.md rule 10): raise [version][Database.version], write a Migration, pass it to
- * addMigrations in [open], and commit the new JSON that Room writes to app/schemas.
+ * Version 1 is the first schema, and it has never shipped, so it may still change in place: a
+ * debug install made before such a change fails Room's schema check on open, and needs its app
+ * data cleared. From the first real install on, every schema change needs a migration (CLAUDE.md
+ * rule 10): raise [version][Database.version], write a Migration, pass it to addMigrations in
+ * [open], and commit the new JSON that Room writes to app/schemas.
  *
  * Renaming a stored enum constant also needs a migration, one that rewrites the stored text. That
- * covers Kanakku's own enums and the parser's (Bank, Instrument, Direction, Channel, TxnHint).
- * Room's schema check does not notice such a rename, and old rows would then fail to load.
+ * covers Kanakku's own enums and the parser's (Bank, Instrument, Direction, Channel, TxnHint,
+ * Kind, AccountType, CategoryLayer, PairType, PairStrength, ReviewReason, RuleField, RuleMatch and
+ * MemoryKeyType). Room's schema check does not notice such a rename, and old rows would then fail
+ * to load.
  */
 @Database(
     entities = [
@@ -69,6 +72,9 @@ abstract class KanakkuDatabase : RoomDatabase() {
     /** What the parse step reads and writes. A DAO adds no table, so the schema is unchanged. */
     abstract fun parseResults(): ParseDao
 
+    /** Counts for Settings > Data check. Reads no message text. */
+    abstract fun dataCheck(): DataCheckDao
+
     // A companion object holds what other languages call static members: KanakkuDatabase.open(context).
     companion object {
         /** The database file's name in the app's databases folder. */
@@ -112,6 +118,7 @@ abstract class KanakkuDatabase : RoomDatabase() {
                 .setDriver(SQLCipherDriver(passphrase, null, null))
                 .setQueryCoroutineContext(Dispatchers.IO)
                 .addCallback(EncryptionCheckCallback(databaseFile))
+                .addCallback(CategorySeedCallback)
                 .build()
         }
     }
@@ -124,5 +131,29 @@ abstract class KanakkuDatabase : RoomDatabase() {
 private class EncryptionCheckCallback(private val databaseFile: File) : RoomDatabase.Callback() {
     override suspend fun onOpen(connection: SQLiteConnection) {
         EncryptionCheck.requireEncrypted(databaseFile)
+    }
+}
+
+/**
+ * Fills the categories table from the parser's list each time Room opens the database (decision
+ * 13): every category on the first open, and any key an update added on later ones. Keys already
+ * there are left as they are ([CATEGORY_SEED_SQL]).
+ *
+ * `object` makes a single shared instance, as the callback holds nothing of its own.
+ */
+private object CategorySeedCallback : RoomDatabase.Callback() {
+    override suspend fun onOpen(connection: SQLiteConnection) {
+        // `use` closes the statement afterwards, even if a step fails, like try-with-resources.
+        connection.prepare(CATEGORY_SEED_SQL).use { statement ->
+            for (category in categorySeed()) {
+                statement.bindText(1, category.key)
+                statement.bindText(2, category.displayName)
+                statement.bindText(3, category.description)
+                statement.bindLong(4, category.sortOrder.toLong())
+                statement.bindLong(5, if (category.archived) 1 else 0)
+                statement.step()
+                statement.reset()
+            }
+        }
     }
 }

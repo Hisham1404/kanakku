@@ -1,11 +1,12 @@
 package io.github.hisham1404.kanakku.parser.ledger
 
 import io.github.hisham1404.kanakku.parser.Direction
+import io.github.hisham1404.kanakku.parser.Instrument
 
 /**
  * The card side of money moved from one of your credit cards into a bank account, which no SMS
- * reports, and the bank row linked to it. The app stores [cardDebit] as a new row and saves
- * [bankCredit] with its new link.
+ * reports, and the bank row linked to it. [LedgerPipeline] makes it: [cardDebit] becomes a second
+ * row for the same SMS, and [bankCredit] is the SMS's own row with its new link.
  */
 data class DerivedCardLeg(val cardDebit: LedgerEntry, val bankCredit: LedgerEntry)
 
@@ -57,6 +58,7 @@ fun deriveCardLeg(
         reference = bankCredit.reference,
         linkedId = bankCredit.id,
         derived = true,
+        instrument = Instrument.CREDIT_CARD,
     )
     return DerivedCardLeg(cardDebit, bankCredit.copy(linkedId = newId))
 }

@@ -45,7 +45,11 @@ enum class ParseStatus {
     /** A payment that failed or was declined. No money moved. */
     DECLINED,
 
-    /** From one of our banks, but no template understood it: the unknown queue (CLAUDE.md rule 5). */
+    /**
+     * The unknown queue (CLAUDE.md rule 5): no template understood it, whether from one of our banks
+     * or from another sender whose message reads like money moving (decision 9); or it could not be
+     * saved three times, and its failure_reason says why (decision 10).
+     */
     UNKNOWN,
 
     /** An advert from a bank. */
@@ -76,8 +80,12 @@ enum class ParseStatus {
 
 /**
  * One bank or card SMS exactly as the phone delivered it: the evidence behind every transaction
- * (CLAUDE.md rule 4). Only messages from our bank and card senders are stored, never an OTP (rule 5);
- * RawMessageRepository.save applies both checks.
+ * (CLAUDE.md rule 4). Only messages the store gate keeps are stored: those from our bank and card
+ * senders, and those from other business senders that read like money moving. Never an OTP
+ * (rule 5). RawMessageRepository.save applies the gate (RawMessageGate).
+ *
+ * Schema version 1 has never shipped, so its columns may still change in place; from the first
+ * install on, every change ships with a migration (CLAUDE.md rule 10).
  *
  * @property receivedAt when the phone received it, in epoch milliseconds.
  * @property sentAt the time the SMS centre stamped on it, in epoch milliseconds, or null when unknown.
@@ -88,6 +96,12 @@ enum class ParseStatus {
  *   parsed, and for messages no template understood.
  * @property parserVersion that template set's version, so messages read by an older one can be parsed again.
  * @property parsedAt when it was last parsed, in epoch milliseconds.
+ * @property saveFailures how many times in a row saving its parse failed. A successful save sets it
+ *   back to 0. At the third failure of a message waiting for its first parse, it moves to the
+ *   unknown queue (decision 10).
+ * @property failureReason why the last save failed: the error's class name, such as
+ *   "SQLiteConstraintException", never the error's text, which could quote the SMS. Null once a
+ *   save succeeds.
  */
 @Entity(
     tableName = "raw_messages",
@@ -109,6 +123,8 @@ data class RawMessageEntity(
     @ColumnInfo(name = "parser_set") val parserSet: String? = null,
     @ColumnInfo(name = "parser_version") val parserVersion: Int? = null,
     @ColumnInfo(name = "parsed_at") val parsedAt: Long? = null,
+    @ColumnInfo(name = "save_failures") val saveFailures: Int = 0,
+    @ColumnInfo(name = "failure_reason") val failureReason: String? = null,
 ) {
     // A data class prints every property in toString(). This one prints no sender or body, so a
     // stray log line cannot leak the SMS.
@@ -168,7 +184,7 @@ data class ParseRecord(
 interface RawMessageDao {
     /**
      * Stores a message. Returns its new row id, or -1 when the same SMS is already stored.
-     * Call RawMessageRepository.save instead: it also drops OTPs and messages from other senders.
+     * Call RawMessageRepository.save instead: it also applies the store gate, which drops OTPs.
      */
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertIfNew(message: RawMessageEntity): Long
@@ -176,7 +192,7 @@ interface RawMessageDao {
     /**
      * Stores several messages in one transaction, which is much faster than one at a time for an
      * inbox scan. Returns one id per message, in order, with -1 for each one already stored.
-     * Call RawMessageRepository.saveAll instead: it also drops OTPs and messages from other senders.
+     * Call RawMessageRepository.saveAll instead: it also applies the store gate, which drops OTPs.
      */
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertAllIfNew(messages: List<RawMessageEntity>): List<Long>
@@ -201,10 +217,10 @@ interface RawMessageDao {
     @Query("SELECT id FROM raw_messages WHERE parse_status = :status ORDER BY received_at, id LIMIT :limit")
     suspend fun idsWithStatus(status: ParseStatus, limit: Int): List<Long>
 
-    /** Records what the parser decided about one message. */
+    /** Records what the parser decided about one message. It saved, so any count of failed saves starts again. */
     @Query(
         "UPDATE raw_messages SET parse_status = :status, parser_set = :parserSet, " +
-            "parser_version = :parserVersion, parsed_at = :parsedAt WHERE id = :id",
+            "parser_version = :parserVersion, parsed_at = :parsedAt, save_failures = 0, failure_reason = NULL WHERE id = :id",
     )
     suspend fun markParsed(id: Long, status: ParseStatus, parserSet: String?, parserVersion: Int?, parsedAt: Long)
 

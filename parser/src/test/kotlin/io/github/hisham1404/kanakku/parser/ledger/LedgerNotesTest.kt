@@ -275,6 +275,8 @@ class LedgerNotesTest {
         assertEquals(PairStrength.STRONG, pair.strength)
         assertEquals(payment.entryId, pair.match.id)
         assertEquals(0L, spendline(YearMonth.from(TEST_DAY), replay.entries).totalPaise)
+        assertTrue(replay.rows.all { it.kindSure }, "The pair makes the payment's kind sure")
+        assertTrue(replay.rows.none { it.needsReview }, "So neither row waits for review")
     }
 
     @Test

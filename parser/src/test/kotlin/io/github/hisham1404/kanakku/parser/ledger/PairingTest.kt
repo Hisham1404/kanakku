@@ -233,6 +233,28 @@ class PairingTest {
     }
 
     @Test
+    fun `transfer - the remark in ICICI's IMPS narration names no one either`() {
+        // ICICI's MMT*IMPS*<reference>*<remark>* has the remark where its INF*INFT form has it, and
+        // here no name. Money between your own accounts written this way is a weak pair, for review.
+        for (remark in listOf("Self", "Rent")) {
+            val narration = "MMT*IMPS*604512398803*$remark*"
+            val sent = entry(1, ICICI_SAVINGS, Direction.DEBIT, Kind.SPEND, channel = Channel.IMPS, counterparty = narration)
+            val received = entry(2, SBI_SAVINGS, Direction.CREDIT, Kind.INCOME, receivedAt = at("10:10"), channel = Channel.IMPS)
+            assertPair(sent, PairType.TRANSFER, PairStrength.WEAK, pair(received, sent))
+            // The same narration on the side the money reached.
+            val paid = entry(3, SBI_SAVINGS, Direction.DEBIT, Kind.SPEND, channel = Channel.IMPS)
+            val arrived = entry(4, ICICI_SAVINGS, Direction.CREDIT, Kind.INCOME, receivedAt = at("10:10"), channel = Channel.IMPS, counterparty = narration)
+            assertPair(paid, PairType.TRANSFER, PairStrength.WEAK, pair(arrived, paid))
+        }
+        val paid = entry(5, SBI_SAVINGS, Direction.DEBIT, Kind.SPEND, channel = Channel.IMPS)
+        val named = entry(
+            6, ICICI_SAVINGS, Direction.CREDIT, Kind.INCOME, receivedAt = at("10:10"),
+            channel = Channel.IMPS, counterparty = "MMT*IMPS*604512398803*Rent*KAVYA REDDY",
+        )
+        assertNull(pair(named, paid), "A name after the remark still counts")
+    }
+
+    @Test
     fun `transfer - a payee or payer named by one word is someone else`() {
         val nameless = entry(1, ICICI_SAVINGS, Direction.DEBIT, Kind.SPEND, amountPaise = 250_000, reference = "604512398765")
         val credit = entry(2, SBI_SAVINGS, Direction.CREDIT, Kind.INCOME, amountPaise = 250_000, receivedAt = at("10:20"), channel = Channel.NEFT)

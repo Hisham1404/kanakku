@@ -5,16 +5,18 @@ import androidx.room3.Insert
 import androidx.room3.Query
 import androidx.room3.Transaction
 import androidx.room3.Update
+import io.github.hisham1404.kanakku.parser.ledger.AccountType
 import java.time.LocalDate
 
 // Room entities, DAOs, Flow and suspend functions are explained at the top of Accounts.kt.
 
 /**
  * Everything the parse step reads and writes. It spans several tables so that one database
- * transaction can save a whole parse result: the message's status, its ledger row and its card
+ * transaction can save a whole parse result: the message's status, its ledger rows and its card
  * statement are saved together, or not at all.
  *
- * Call it through ParseRunner, which decides what to save.
+ * Call it through ParseRunner, which decides what to save, and LedgerWriter, which saves the
+ * ledger rows.
  */
 @Dao
 interface ParseDao {
@@ -26,15 +28,48 @@ interface ParseDao {
     @Query("SELECT * FROM accounts WHERE type = :type AND archived = 0 ORDER BY id")
     suspend fun activeAccounts(type: AccountType): List<AccountEntity>
 
-    /** The ledger rows read from one message, oldest first. */
-    @Query("SELECT * FROM transactions WHERE raw_message_id = :rawMessageId ORDER BY id")
+    /** The ledger rows read from one message: its own, then the card side derived from it, if any (decision 5). */
+    @Query("SELECT * FROM transactions WHERE raw_message_id = :rawMessageId ORDER BY derived, id")
     suspend fun transactionsFrom(rawMessageId: Long): List<TransactionEntity>
 
     /** Deletes the ledger rows read from one message. A row linked to one of them loses its link. */
     @Query("DELETE FROM transactions WHERE raw_message_id = :rawMessageId")
     suspend fun deleteTransactionsFrom(rawMessageId: Long)
 
-    /** Adds a ledger row and returns its new id. */
+    /**
+     * Every ledger row read from a message stored with [status] whose SMS arrived at [since] or
+     * later, in epoch milliseconds, newer ones included. With TRANSACTION, these are the rows the
+     * ledger rules compare a new message with: a row kept, set aside, after its message stopped
+     * reading as a transaction counts nowhere, so it is left out (LedgerPipeline.setAside).
+     */
+    @Query(
+        "SELECT transactions.* FROM transactions JOIN raw_messages ON raw_messages.id = transactions.raw_message_id " +
+            "WHERE raw_messages.parse_status = :status AND transactions.received_at >= :since " +
+            "ORDER BY transactions.received_at, transactions.id",
+    )
+    suspend fun smsTransactionsSince(since: Long, status: ParseStatus): List<TransactionEntity>
+
+    /** Every ledger row read from an SMS, for a rebuild: the rows kept, set aside, too. */
+    @Query("SELECT * FROM transactions WHERE raw_message_id IS NOT NULL ORDER BY received_at, id")
+    suspend fun smsTransactions(): List<TransactionEntity>
+
+    /** These ledger rows, by id. */
+    @Query("SELECT * FROM transactions WHERE id IN (:ids) ORDER BY id")
+    suspend fun transactionsWithIds(ids: List<Long>): List<TransactionEntity>
+
+    /** The highest ledger row id in use, or null when there are no rows. New rows take the ids above it. */
+    @Query("SELECT MAX(id) FROM transactions")
+    suspend fun maxTransactionId(): Long?
+
+    /** Deletes these ledger rows. A row linked to one of them loses that link. */
+    @Query("DELETE FROM transactions WHERE id IN (:ids)")
+    suspend fun deleteTransactions(ids: List<Long>)
+
+    /**
+     * Adds a ledger row and returns its id. The ledger chooses each new row's id itself, so a row
+     * and the card side it links to can point at each other before both are saved; an id of 0
+     * would let the database choose.
+     */
     @Insert
     suspend fun insertTransaction(transaction: TransactionEntity): Long
 
@@ -66,12 +101,26 @@ interface ParseDao {
     @Update
     suspend fun updateCardCycle(cycle: CardCycleEntity)
 
-    /** Records what the parser decided about one message. */
+    /** Records what the parser decided about one message. It saved, so any count of failed saves starts again. */
     @Query(
         "UPDATE raw_messages SET parse_status = :status, parser_set = :parserSet, " +
-            "parser_version = :parserVersion, parsed_at = :parsedAt WHERE id = :id",
+            "parser_version = :parserVersion, parsed_at = :parsedAt, save_failures = 0, failure_reason = NULL WHERE id = :id",
     )
     suspend fun markParsed(id: Long, status: ParseStatus, parserSet: String?, parserVersion: Int?, parsedAt: Long)
+
+    /** Adds one to the failed saves of message [id], with [reason]: the error's class name, never its text. */
+    @Query("UPDATE raw_messages SET save_failures = save_failures + 1, failure_reason = :reason WHERE id = :id")
+    suspend fun addSaveFailure(id: Long, reason: String)
+
+    /**
+     * Moves message [id] to the [unknown] status when it still has the [pending] status and has
+     * failed to save [giveUpAfter] times or more. Returns how many rows changed: 1 or 0.
+     */
+    @Query(
+        "UPDATE raw_messages SET parse_status = :unknown, parser_set = NULL, parser_version = NULL, parsed_at = :parsedAt " +
+            "WHERE id = :id AND parse_status = :pending AND save_failures >= :giveUpAfter",
+    )
+    suspend fun moveToUnknownAfterFailures(id: Long, giveUpAfter: Int, parsedAt: Long, pending: ParseStatus, unknown: ParseStatus): Int
 
     /** Deletes one stored message. It fails while a ledger row or card statement still refers to it. */
     @Query("DELETE FROM raw_messages WHERE id = :id")
@@ -84,17 +133,20 @@ interface ParseDao {
     )
     suspend fun idsWithoutCardCycle(status: ParseStatus): List<Long>
 
+    /** The stored messages with [status], oldest id first. A ledger rebuild reads every TRANSACTION message again. */
+    @Query("SELECT * FROM raw_messages WHERE parse_status = :status ORDER BY id")
+    suspend fun messagesWithStatus(status: ParseStatus): List<RawMessageEntity>
+
     /** Sets the status of these messages, leaving what the parser recorded about them as it is. */
     @Query("UPDATE raw_messages SET parse_status = :status WHERE id IN (:ids)")
     suspend fun setStatus(ids: List<Long>, status: ParseStatus)
 
     /**
-     * Saves one parse result in a single transaction: the message's ledger row and card statement,
-     * then the status it records and the parser that decided it. [transaction] and [cardCycle] may
-     * be null.
+     * Saves one parse result, apart from the ledger rows, in a single transaction: the message's
+     * card statement, then the status it records and the parser that decided it. [cardCycle] may
+     * be null. LedgerWriter saves the ledger rows in the same database transaction.
      *
-     * Parsing a message again keeps what you and the ledger decided: its ledger row stays the same
-     * row ([reparsedRow]), and its card statement keeps its id and the day you paid it ([joinBill]).
+     * Parsing a message again keeps its card statement's id and the day you paid it ([joinBill]).
      */
     @Transaction
     suspend fun saveResult(
@@ -103,12 +155,9 @@ interface ParseDao {
         parserSet: String?,
         parserVersion: Int?,
         parsedAt: Long,
-        transaction: TransactionEntity?,
         cardCycle: CardCycleEntity?,
     ) {
-        require(transaction == null || transaction.rawMessageId == messageId) { "The ledger row must point at its own message" }
         require(cardCycle == null || cardCycle.rawMessageId == messageId) { "The card statement must point at its own message" }
-        saveLedgerRow(messageId, transaction)
         saveCardCycle(messageId, status, cardCycle)
         markParsed(messageId, status, parserSet, parserVersion, parsedAt)
     }
@@ -123,6 +172,19 @@ interface ParseDao {
         deleteTransactionsFrom(messageId)
         deleteCardCyclesFrom(messageId)
         deleteMessage(messageId)
+    }
+
+    /**
+     * Counts a failed save of message [id], with [reason], in one transaction of its own: the save
+     * that failed was rolled back, this is not. A message waiting for its first parse that has now
+     * failed [giveUpAfter] times moves to the unknown queue, keeping its reason (decision 10), so it
+     * is not queued again and again. A message parsed before keeps its status and ledger rows.
+     * Returns true when the message moved.
+     */
+    @Transaction
+    suspend fun recordSaveFailure(id: Long, reason: String, giveUpAfter: Int, parsedAt: Long): Boolean {
+        addSaveFailure(id, reason)
+        return moveToUnknownAfterFailures(id, giveUpAfter, parsedAt, pending = ParseStatus.PENDING, unknown = ParseStatus.UNKNOWN) > 0
     }
 
     /**
@@ -142,25 +204,6 @@ interface ParseDao {
 
 // The helpers below are private extension functions: saveResult calls them as if they were
 // ParseDao's own functions, but they live outside the interface, so Room leaves them alone.
-
-/**
- * Saves the ledger row read from message [messageId]: [transaction], or none. A row read from it
- * before stays the same row, corrected in place ([reparsedRow]). Rows go only when the message no
- * longer reports money moving. A row the ledger derived from the message is the ledger's to keep.
- */
-private suspend fun ParseDao.saveLedgerRow(messageId: Long, transaction: TransactionEntity?) {
-    if (transaction == null) {
-        deleteTransactionsFrom(messageId)
-        return
-    }
-    val readBefore = transactionsFrom(messageId).firstOrNull { !it.derived }
-    if (readBefore == null) {
-        insertTransaction(transaction)
-        return
-    }
-    val corrected = reparsedRow(readBefore, transaction)
-    if (corrected != readBefore) updateTransaction(corrected)
-}
 
 /**
  * Saves the card statement read from message [messageId]: [bill], or none. A card has one

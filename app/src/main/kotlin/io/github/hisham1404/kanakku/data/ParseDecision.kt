@@ -4,9 +4,10 @@ import io.github.hisham1404.kanakku.data.db.AccountEntity
 import io.github.hisham1404.kanakku.data.db.CardCycleEntity
 import io.github.hisham1404.kanakku.data.db.ParseStatus
 import io.github.hisham1404.kanakku.data.db.RawMessageEntity
-import io.github.hisham1404.kanakku.data.db.TransactionEntity
 import io.github.hisham1404.kanakku.parser.BankMessage
 import io.github.hisham1404.kanakku.parser.SmsOutcome
+import io.github.hisham1404.kanakku.parser.ledger.SmsTransaction
+import java.time.Instant
 
 /**
  * What one parse of a stored SMS changes in the database. Deciding is pure (no database, no
@@ -27,17 +28,19 @@ sealed interface ParseDecision {
     data object Forget : ParseDecision
 
     /**
-     * Record [status] and the parser that decided it. The ledger row and card statement read from
-     * the message earlier, if any, are replaced by [transaction] and [cardCycle].
+     * Record [status] and the parser that decided it, with what the message reports: LedgerWriter
+     * puts [transaction] in the ledger, and the card statement read from the message earlier, if
+     * any, is replaced by [cardCycle].
      *
-     * @property transaction the ledger row, for [ParseStatus.TRANSACTION] only.
+     * @property transaction the transaction the parser read, for [ParseStatus.TRANSACTION] only.
+     *   Every number in it is the parser's (CLAUDE.md rule 3).
      * @property cardCycle the card statement, for [ParseStatus.CARD_BILL] when its card is known.
      */
     data class Save(
         val status: ParseStatus,
         val parserSet: String?,
         val parserVersion: Int?,
-        val transaction: TransactionEntity? = null,
+        val transaction: SmsTransaction? = null,
         val cardCycle: CardCycleEntity? = null,
     ) : ParseDecision
 
@@ -46,9 +49,9 @@ sealed interface ParseDecision {
          * Decides what the parser's [outcome] for the stored [message] changes.
          *
          * Notices, declined payments, adverts and messages no template understood only record their
-         * status; [ParseStatus.UNKNOWN] messages are the unknown queue. A transaction gets a ledger
-         * row from [writer], and a card bill gets a statement when [CardMatcher] finds its card in
-         * [accounts].
+         * status; [ParseStatus.UNKNOWN] messages are the unknown queue. A transaction goes to the
+         * ledger, with the time the message was received, and a card bill gets a statement when
+         * [CardMatcher] finds its card in [accounts].
          *
          * A message waiting for its first parse ([ParseStatus.PENDING]) is always saved. To make a
          * parsed message be read again by the same parser version, set it back to PENDING.
@@ -57,7 +60,6 @@ sealed interface ParseDecision {
             message: RawMessageEntity,
             outcome: SmsOutcome,
             accounts: List<AccountEntity>,
-            writer: TransactionWriter,
         ): ParseDecision {
             // The store gate keeps these out; this also clears any stored before the gate did.
             if (RawMessageGate.isOtpOnlySender(message.sender)) return Forget
@@ -77,7 +79,7 @@ sealed interface ParseDecision {
             if (recognised == null) return Save(status, parserSet = null, parserVersion = null)
 
             val transaction = (recognised.message as? BankMessage.Transaction)?.let { found ->
-                writer.transactionFor(message, recognised, found.txn)
+                SmsTransaction(message.id, recognised.bank, found.txn, Instant.ofEpochMilli(message.receivedAt))
             }
             val cardCycle = (recognised.message as? BankMessage.CardBill)?.let { bill ->
                 CardMatcher.cardFor(recognised.bank, bill.accountDigits, accounts)?.let { card -> cardCycleFor(message, card, bill) }

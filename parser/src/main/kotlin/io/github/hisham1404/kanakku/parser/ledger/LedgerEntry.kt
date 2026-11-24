@@ -3,6 +3,7 @@ package io.github.hisham1404.kanakku.parser.ledger
 import io.github.hisham1404.kanakku.parser.Bank
 import io.github.hisham1404.kanakku.parser.Channel
 import io.github.hisham1404.kanakku.parser.Direction
+import io.github.hisham1404.kanakku.parser.Instrument
 import io.github.hisham1404.kanakku.parser.ParsedTransaction
 import io.github.hisham1404.kanakku.parser.TxnHint
 import java.time.Instant
@@ -17,7 +18,7 @@ import java.time.LocalDate
  *   row shares the SMS of the row it was derived from.
  * @property bank the bank or issuer that sent the SMS; null only for rows entered by hand.
  * @property accountId the account the row belongs to, or null when no account matched. Such a row
- *   is kept and waits in the review inbox.
+ *   is kept with the digits its SMS printed, so a rebuild matches it once you add the account.
  * @property accountType the type of that account, or null with no account.
  * @property accountDigits the account or card digits as the SMS printed them, if any.
  * @property amountPaise the amount in paise, never negative; [direction] says which way it went.
@@ -36,6 +37,10 @@ import java.time.LocalDate
  * @property balancePaise the account balance the SMS printed after this money moved, if any.
  * @property availableLimitPaise the card's available limit the SMS printed after this money
  *   moved, if any. With [balancePaise] it tells two equal payments apart (see [findDuplicate]).
+ * @property instrument where the SMS says the money moved: a bank account, a debit card or a
+ *   credit card. A derived card row has [Instrument.CREDIT_CARD]. Null only for rows entered by
+ *   hand. [LedgerPipeline] needs it to match a row's account again when a duplicate alert fills in
+ *   its digits.
  */
 data class LedgerEntry(
     val id: Long,
@@ -59,6 +64,7 @@ data class LedgerEntry(
     val excluded: Boolean = false,
     val balancePaise: Long? = null,
     val availableLimitPaise: Long? = null,
+    val instrument: Instrument? = null,
 ) {
     init {
         require(amountPaise >= 0) { "An amount is never negative; the direction says which way it went" }
@@ -99,6 +105,7 @@ data class LedgerEntry(
             hints = txn.hints,
             balancePaise = txn.balancePaise,
             availableLimitPaise = txn.availableLimitPaise,
+            instrument = txn.instrument,
         )
     }
 }

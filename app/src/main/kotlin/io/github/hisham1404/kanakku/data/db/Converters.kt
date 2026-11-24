@@ -2,6 +2,7 @@ package io.github.hisham1404.kanakku.data.db
 
 import androidx.room3.ColumnTypeConverter
 import io.github.hisham1404.kanakku.parser.TxnHint
+import io.github.hisham1404.kanakku.parser.ledger.ReviewReason
 import java.time.LocalDate
 
 /**
@@ -31,4 +32,13 @@ object Converters {
     @ColumnTypeConverter
     fun textToHints(text: String): Set<TxnHint> =
         if (text.isEmpty()) emptySet() else text.split(",").mapTo(mutableSetOf()) { enumValueOf<TxnHint>(it) }
+
+    /** Why a row waits for review, stored like the hints: names sorted and joined by commas, empty for none. */
+    @ColumnTypeConverter
+    fun reviewToText(reasons: Set<ReviewReason>): String = reasons.map { it.name }.sorted().joinToString(",")
+
+    /** Reads [reviewToText]'s text back. An unknown name throws, as for the hints. */
+    @ColumnTypeConverter
+    fun textToReview(text: String): Set<ReviewReason> =
+        if (text.isEmpty()) emptySet() else text.split(",").mapTo(mutableSetOf()) { enumValueOf<ReviewReason>(it) }
 }

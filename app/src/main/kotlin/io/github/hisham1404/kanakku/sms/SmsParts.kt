@@ -50,7 +50,7 @@ object SmsParts {
     }
 
     /**
-     * The joined messages Kanakku stores: from one of its bank or card senders, and not an OTP
+     * The joined messages Kanakku stores, as RawMessageGate decides: never an OTP
      * (CLAUDE.md rule 5). The OTP check reads the whole joined text, so a code split across two
      * parts is still found.
      */

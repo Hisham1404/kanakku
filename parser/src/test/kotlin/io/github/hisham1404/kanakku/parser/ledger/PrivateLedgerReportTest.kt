@@ -2,7 +2,6 @@ package io.github.hisham1404.kanakku.parser.ledger
 
 import io.github.hisham1404.kanakku.parser.Bank
 import io.github.hisham1404.kanakku.parser.BankMessage
-import io.github.hisham1404.kanakku.parser.Channel
 import io.github.hisham1404.kanakku.parser.Direction
 import io.github.hisham1404.kanakku.parser.IST
 import io.github.hisham1404.kanakku.parser.Instrument
@@ -10,16 +9,15 @@ import io.github.hisham1404.kanakku.parser.Sms
 import io.github.hisham1404.kanakku.parser.SmsOutcome
 import io.github.hisham1404.kanakku.parser.SmsParser
 import io.github.hisham1404.kanakku.parser.androidLikeRegex
-import io.github.hisham1404.kanakku.parser.categories.Categoriser
 import io.github.hisham1404.kanakku.parser.categories.CategoryDecision
 import io.github.hisham1404.kanakku.parser.categories.CategoryLayer
-import io.github.hisham1404.kanakku.parser.categories.MerchantDictionary
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import java.io.File
 import java.time.Duration
 import java.time.Instant
+import java.time.LocalDate
 import java.time.YearMonth
 import java.util.Locale
 import kotlin.test.Test
@@ -43,7 +41,10 @@ import kotlin.test.assertNull
  * and UPI IDs come from private/ledger-config.json when it exists:
  * {"selfNames": ["..."], "selfVpas": ["..."]}, both keys optional.
  *
- * The last section runs the categoriser over the real spends.
+ * The messages go through [LedgerReplay], which adds each SMS transaction in turn with
+ * [LedgerPipeline.add], and then through [LedgerPipeline.rebuild] as a whole, the two ways the
+ * phone runs the ledger. The review section counts why rows wait for review, and the last section
+ * runs the categoriser over the real spends.
  */
 class PrivateLedgerReportTest {
     @Serializable
@@ -101,10 +102,15 @@ class PrivateLedgerReportTest {
         val (config, configStatus) = readConfig(dir.resolve("ledger-config.json"))
         val inferred = inferAccounts(ordered)
         val context = LedgerContext(inferred.accounts, config.selfNames, config.selfVpas)
-        val replay = LedgerReplay(context)
+        val replay = LedgerReplay(context, FIRST_RUN_CATEGORISER)
         for (message in ordered) replay.add(message.line.toLong(), message.receivedAt, message.outcome)
 
-        val report = buildReport(ordered, parserCrashes, badLines, configStatus, inferred, replay)
+        // The same ledger rebuilt in one go, as if the first scan ran on the day of the latest message.
+        val firstScanDay = ordered.maxOfOrNull { it.receivedAt }?.atZone(IST)?.toLocalDate()
+        val historyBefore = firstScanDay?.let(LedgerPipeline::historyStart)
+        val rebuilt = LedgerPipeline(context, FIRST_RUN_CATEGORISER, historyBefore).rebuild(transactionsOf(ordered))
+
+        val report = buildReport(ordered, parserCrashes, badLines, configStatus, inferred, replay, rebuilt, historyBefore)
         val file = dir.resolve(if (androidLikeRegex) ANDROID_REPORT else NORMAL_REPORT)
         file.parentFile.mkdirs()
         file.writeText(report)
@@ -128,6 +134,13 @@ class PrivateLedgerReportTest {
         json.decodeFromString(Record.serializer(), line)
     } catch (e: Exception) {
         null
+    }
+
+    /** Every SMS transaction among [ordered], numbered by its corpus line, as the phone hands them to [LedgerPipeline.rebuild]. */
+    private fun transactionsOf(ordered: List<Parsed>): List<SmsTransaction> = ordered.mapNotNull { message ->
+        val outcome = message.outcome as? SmsOutcome.Recognised
+        val txn = (outcome?.message as? BankMessage.Transaction)?.txn
+        if (outcome == null || txn == null) null else SmsTransaction(message.line.toLong(), outcome.bank, txn, message.receivedAt)
     }
 
     /** The config and a few words on it for the report, which name only counts. */
@@ -213,6 +226,8 @@ class PrivateLedgerReportTest {
         configStatus: String,
         inferred: Inferred,
         replay: LedgerReplay,
+        rebuilt: Rebuilt,
+        historyBefore: LocalDate?,
     ): String = buildString {
         val entries = replay.entries
         val steps = replay.steps
@@ -399,18 +414,52 @@ class PrivateLedgerReportTest {
         }
         appendLine()
 
-        appendCategorisation(entries)
+        appendReview(replay.rows, rebuilt, historyBefore)
+        appendCategorisation(replay.rows)
     }
 
     /**
-     * The "Categorisation" section: every spend in the ledger through the categoriser with the bundled
+     * The "Review inbox" section: why rows wait for review (decision 7), in the ledger as [rows]
+     * hold it, and in [rebuilt], the same ledger rebuilt as the first scan would leave it, with every
+     * row dated before [historyBefore] taken as history (decision 8). It names counts only. The
+     * rebuild must make the same rows as adding each SMS in turn, history aside; the last line says
+     * whether it did.
+     */
+    private fun StringBuilder.appendReview(rows: List<LedgerRow>, rebuilt: Rebuilt, historyBefore: LocalDate?) {
+        appendLine("## Review inbox")
+        appendLine()
+        appendLine(
+            "Why rows wait for review; a row can wait for more than one reason. \"All rows\" is the ledger above. \"After the " +
+                "first scan\" is the same ledger rebuilt as if the first scan ran on the day of the latest message, so rows " +
+                "dated before ${historyBefore?.let(::day) ?: "-"} come in as history and wait for nothing.",
+        )
+        appendLine()
+        appendLine("| Reason | All rows | After the first scan |")
+        appendLine("|---|---|---|")
+        for (reason in ReviewReason.entries) {
+            appendLine("| $reason | ${rows.count { reason in it.review }} | ${rebuilt.rows.count { reason in it.review }} |")
+        }
+        appendLine("| Any reason | ${rows.count { it.needsReview }} | ${rebuilt.rows.count { it.needsReview }} |")
+        appendLine()
+        // One answer files every row of a merchant, so the category questions are counted by merchant key or UPI ID.
+        val payees = rebuilt.rows.filter { ReviewReason.CATEGORY in it.review }.mapNotNull { it.category?.merchant }
+        val merchants = payees.mapNotNull { it.key ?: it.upiId }.toSet().size
+        val unnamed = payees.count { it.key == null && it.upiId == null }
+        appendLine("- Category questions after the first scan, one per merchant: $merchants, and $unnamed more for rows that name no payee")
+        val expected = rows.map { if (historyBefore != null && it.entry.date.isBefore(historyBefore)) it.copy(review = emptySet()) else it }
+        appendLine("- The rebuild made the same rows as adding each SMS in turn, history aside: ${if (rebuilt.rows == expected) "yes" else "no"}")
+        appendLine()
+    }
+
+    /**
+     * The "Categorisation" section: what the ledger pipeline decided for every spend, with the bundled
      * dictionary and no rules or past labels, as on the app's first run. It gives counts and
      * percentages, and lists the commonest merchant keys no layer knew, which this private file may name.
      *
      * A function written `StringBuilder.name()` is an extension function: inside it, `appendLine`
      * writes to the StringBuilder it is called on, here the one [buildReport] is filling.
      */
-    private fun StringBuilder.appendCategorisation(entries: List<LedgerEntry>) {
+    private fun StringBuilder.appendCategorisation(rows: List<LedgerRow>) {
         appendLine("## Categorisation")
         appendLine()
         appendLine(
@@ -418,12 +467,10 @@ class PrivateLedgerReportTest {
                 "dictionary and no rules or past labels yet. Each distinct payee is categorised once.",
         )
         appendLine()
-        val spends = entries.filter { it.kind == Kind.SPEND && !it.excluded && !it.derived }
-        val categoriser = Categoriser(MerchantDictionary.bundled())
-        val byPayee = HashMap<Triple<String?, String?, Channel>, CategoryDecision>()
-        val decisions = spends.map { row ->
-            byPayee.getOrPut(Triple(row.counterparty, row.vpa, row.channel)) { checkNotNull(categoriser.categorise(row)) }
-        }
+        val spends = rows.filter { it.entry.kind == Kind.SPEND && !it.entry.excluded && !it.entry.derived }
+        // The pipeline categorised every row as it joined or changed, once per distinct payee.
+        val decisions = spends.map { checkNotNull(it.category) }
+        val payees = spends.map { Triple(it.entry.counterparty, it.entry.vpa, it.entry.channel) }.toSet()
         val total = decisions.size
         fun share(count: Int): String = if (total == 0) "-" else String.format(Locale.ROOT, "%.1f%%", 100.0 * count / total)
 
@@ -436,7 +483,9 @@ class PrivateLedgerReportTest {
                 decision.merchant.upiId != null -> CATEGORY_GROUPS[5]
                 else -> CATEGORY_GROUPS[6]
             }
-            else -> CATEGORY_GROUPS[7]
+            // Every other layer by name, so a new layer must be placed here before this compiles.
+            CategoryLayer.USER_RULE, CategoryLayer.CORRECTION, CategoryLayer.MODEL, CategoryLayer.MANUAL, CategoryLayer.KIND ->
+                CATEGORY_GROUPS[7]
         }
         val counts = decisions.groupingBy(::group).eachCount()
         appendLine("| Layer | Spends | Share |")
@@ -449,7 +498,7 @@ class PrivateLedgerReportTest {
         val keys = decisions.mapNotNull { it.merchant.key }.toSet()
         fun keysIn(layer: CategoryLayer) = decisions.filter { it.layer == layer }.mapNotNull { it.merchant.key }.toSet().size
         appendLine("- Decided without review: $decidedAlone (${share(decidedAlone)})")
-        appendLine("- Distinct payees (counterparty, UPI ID and channel): ${byPayee.size}")
+        appendLine("- Distinct payees (counterparty, UPI ID and channel): ${payees.size}")
         appendLine(
             "- Distinct merchant keys: ${keys.size}. Known to the dictionary: ${keysIn(CategoryLayer.DICTIONARY)}. " +
                 "Fuzzy matched: ${keysIn(CategoryLayer.FUZZY)}. Taken for a person: ${keysIn(CategoryLayer.PERSON_DEFAULT)}. " +

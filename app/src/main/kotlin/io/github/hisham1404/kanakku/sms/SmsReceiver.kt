@@ -22,9 +22,10 @@ import kotlinx.coroutines.withTimeoutOrNull
  * A BroadcastReceiver is a small component that Android wakes when something happens on the
  * phone; the manifest registers this one for new SMS, and only the system may send it that
  * broadcast. onReceive runs on the main thread and must return fast, so it only joins the parts
- * and drops what Kanakku does not keep (other senders, OTPs). Saving runs in a coroutine after
- * goAsync(), which tells Android the receiver is still busy and returns a PendingResult to finish
- * when done. Android allows about 10 seconds for that; this receiver gives up after
+ * and drops what Kanakku does not keep (RawMessageGate: OTPs, and messages from people or that
+ * say nothing about money in an account). Saving runs in a coroutine after goAsync(), which
+ * tells Android the receiver is still busy and returns a PendingResult to finish when done.
+ * Android allows about 10 seconds for that; this receiver gives up after
  * [SAVE_BUDGET_MS] and leaves the message to a catch-up scan of the inbox, so it is not lost.
  *
  * The parse worker gets only the new row's id, never the SMS text.
@@ -41,7 +42,8 @@ class SmsReceiver : BroadcastReceiver() {
             container.smsSync.catchUpSoon()
             return
         }
-        // Most SMS are not from a bank. They, and OTPs, stop here, before the database is opened.
+        // Most SMS are from people, or say nothing about money in an account. They, and OTPs, stop
+        // here, before the database is opened (RawMessageGate).
         if (messages.isEmpty()) return
 
         val pendingResult = goAsync()

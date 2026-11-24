@@ -3,17 +3,23 @@ package io.github.hisham1404.kanakku.data
 import android.util.Log
 import io.github.hisham1404.kanakku.data.db.AccountDao
 import io.github.hisham1404.kanakku.data.db.AccountEntity
-import io.github.hisham1404.kanakku.data.db.AccountType
 import io.github.hisham1404.kanakku.data.db.AccountWithCards
 import io.github.hisham1404.kanakku.data.db.CardCycleDao
 import io.github.hisham1404.kanakku.data.db.CardCycleEntity
 import io.github.hisham1404.kanakku.parser.Bank
+import io.github.hisham1404.kanakku.parser.ledger.AccountType
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 
 /**
  * Your accounts, cards and cash, and each card's statements.
  *
+ * Adding, changing, archiving or bringing back any account can change which account each ledger
+ * row belongs to, and so its kind and pairs (decision 3). So each change is saved together with a
+ * ledger rebuild request, in one database transaction ([SettingsRepository.saveWithRebuild]): both
+ * are saved or neither is, and the change throws if it could not be saved.
+ *
+ * @param settings keeps the rebuild request, and queues the work that answers it.
  * @param afterCardChange runs after a credit card is added or changed, or an account comes back
  *   from the archive. Card bills parsed before Kanakku knew their card have no statement yet, such
  *   as every bill the first inbox scan found before you named your cards. In the app this sets
@@ -22,6 +28,7 @@ import kotlinx.coroutines.flow.Flow
 class AccountRepository(
     private val accounts: AccountDao,
     private val cardCycles: CardCycleDao,
+    private val settings: SettingsRepository,
     private val now: () -> Long = System::currentTimeMillis,
     private val afterCardChange: suspend () -> Unit = {},
 ) {
@@ -56,21 +63,22 @@ class AccountRepository(
             dueDay = dueDay,
             createdAt = now(),
         )
-        val id = accounts.insertWithCards(account, cardDigits.map { it.trim() })
+        var id = 0L
+        settings.saveWithRebuild { id = accounts.insertWithCards(account, cardDigits.map { it.trim() }) }
         if (type == AccountType.CREDIT_CARD) lookAgainAtCardBills()
         return id
     }
 
     /** Saves changes to an account and replaces its debit cards. */
     suspend fun update(account: AccountEntity, cardDigits: List<String>) {
-        accounts.updateWithCards(account, cardDigits.map { it.trim() })
+        settings.saveWithRebuild { accounts.updateWithCards(account, cardDigits.map { it.trim() }) }
         // Its bank or digits may have changed, so a bill may fit it now.
         if (account.type == AccountType.CREDIT_CARD) lookAgainAtCardBills()
     }
 
     /** Archives an account, or brings it back. Its transactions stay. */
     suspend fun setArchived(id: Long, archived: Boolean) {
-        accounts.setArchived(id, archived)
+        settings.saveWithRebuild { accounts.setArchived(id, archived) }
         // Bills only fit cards that are not archived, so one back from the archive may fit some now.
         if (!archived) lookAgainAtCardBills()
     }
@@ -79,8 +87,9 @@ class AccountRepository(
     fun cardCycles(accountId: Long): Flow<List<CardCycleEntity>> = cardCycles.observeForAccount(accountId)
 
     /**
-     * Runs [afterCardChange]. The account is already saved, so a failure here is logged, not
-     * thrown: the bills then wait for the next card change.
+     * Runs [afterCardChange]. The account is already saved, with its rebuild request, so a failure
+     * here is logged, not thrown: the bills then wait for the next card change. A bill makes no
+     * ledger row, so the rebuild does not wait for them.
      */
     private suspend fun lookAgainAtCardBills() {
         try {

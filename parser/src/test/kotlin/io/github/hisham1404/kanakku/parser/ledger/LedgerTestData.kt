@@ -8,6 +8,8 @@ import io.github.hisham1404.kanakku.parser.IST
 import io.github.hisham1404.kanakku.parser.Instrument
 import io.github.hisham1404.kanakku.parser.ParsedTransaction
 import io.github.hisham1404.kanakku.parser.TxnHint
+import io.github.hisham1404.kanakku.parser.categories.Categoriser
+import io.github.hisham1404.kanakku.parser.categories.MerchantDictionary
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -30,6 +32,12 @@ internal object TestAccounts {
 
 /** The day most tests happen on. */
 internal val TEST_DAY: LocalDate = LocalDate.of(2026, 11, 21)
+
+/**
+ * The categoriser with the bundled dictionary and no rules or past labels, as on the app's first
+ * run. `by lazy` loads the dictionary once, the first time a test asks for it.
+ */
+internal val FIRST_RUN_CATEGORISER: Categoriser by lazy { Categoriser(MerchantDictionary.bundled()) }
 
 /** A moment on [day] at [time] ("10:05") in IST. */
 internal fun at(time: String, day: LocalDate = TEST_DAY): Instant =

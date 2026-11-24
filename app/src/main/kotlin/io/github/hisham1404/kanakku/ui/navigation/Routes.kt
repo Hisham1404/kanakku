@@ -57,6 +57,10 @@ sealed interface Route : NavKey {
     @Serializable
     data object Settings : Route
 
+    /** Counts from the database, for checking the phone (decision 11), from Settings. */
+    @Serializable
+    data object DataCheck : Route
+
     // A bottom sheet over the screen below it.
 
     /** Adding a cash spend, from the small button on Home. */

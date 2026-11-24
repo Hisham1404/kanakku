@@ -2,6 +2,7 @@ package io.github.hisham1404.kanakku.data
 
 import io.github.hisham1404.kanakku.data.db.ParseRecord
 import io.github.hisham1404.kanakku.data.db.ParseStatus
+import io.github.hisham1404.kanakku.parser.OtpDetector
 
 /**
  * Has stored messages read again after a parser update (PRD, "Getting the data in": give each
@@ -11,10 +12,15 @@ import io.github.hisham1404.kanakku.data.db.ParseStatus
  * read it. A message read by another version of its set, or by a set that no longer exists, is
  * queued again, at every check until the current version has read it. Messages no template
  * recognised (the unknown queue and bank adverts) record no version, so they are queued once each
- * time the versions change: a new template may read them now.
+ * time any version changes, the OTP detector's included (its own key in SmsParser.versions()): a
+ * new template may read them now. When the OTP detector's version changes, every parsed message is
+ * queued once, whichever set read it: the detector runs before every set, and a message it now
+ * reads as an OTP is forgotten (CLAUDE.md rule 5).
  *
- * Reading a message again keeps its ledger row and your edits (ParseDao.saveResult), and a message
- * the parser reads as before is left as it is (ParseDecision.Unchanged).
+ * Reading a message again keeps both of its ledger rows, its own and a card side derived from it,
+ * with their ids and what you set by hand (decisions 4 and 5): a message that reads as before keeps
+ * its rows as they are (LedgerWriter), and one that reads differently has the ledger rebuilt. A
+ * message the parser reads exactly as before is left as it is (ParseDecision.Unchanged).
  *
  * It has no Android code of its own, so it is tested on the laptop.
  *
@@ -33,8 +39,11 @@ class ParserUpgrade(
      */
     suspend fun queueRereads(): Int {
         val current = versionsText(versions)
-        val versionsChanged = settings.get(KEY_PARSER_VERSIONS) != current
-        val ids = rawMessages.parseRecords().filter { needsReread(it, versions, versionsChanged) }.map { it.id }
+        val last = settings.get(KEY_PARSER_VERSIONS)
+        val versionsChanged = last != current
+        // At the first check no versions are saved yet: the messages were read by this app's own parser.
+        val otpDetectorChanged = last != null && versionIn(last, OtpDetector.VERSION_KEY) != versions[OtpDetector.VERSION_KEY]
+        val ids = rawMessages.parseRecords().filter { needsReread(it, versions, versionsChanged, otpDetectorChanged) }.map { it.id }
         if (ids.isNotEmpty()) queueParse(ids)
         // Saved after queueing: if the app stops in between, the next check queues them again, which is harmless.
         if (versionsChanged) settings.put(KEY_PARSER_VERSIONS, current)
@@ -47,16 +56,28 @@ class ParserUpgrade(
 
         /**
          * True when a parser with these template set [versions] may read the message behind
-         * [record] differently. [versionsChanged] says whether any version changed since the last check.
+         * [record] differently. [versionsChanged] says whether any version changed since the last
+         * check, and [otpDetectorChanged] whether the OTP detector's did.
          */
-        fun needsReread(record: ParseRecord, versions: Map<String, Int>, versionsChanged: Boolean): Boolean = when {
+        fun needsReread(
+            record: ParseRecord,
+            versions: Map<String, Int>,
+            versionsChanged: Boolean,
+            otpDetectorChanged: Boolean = false,
+        ): Boolean = when {
             // Waiting for its first parse anyway.
             record.parseStatus == ParseStatus.PENDING -> false
+            // The detector runs before every set, so a new one may read any message as an OTP now.
+            otpDetectorChanged -> true
             // No template recognised it, so it records no version.
             record.parserSet == null -> versionsChanged
             // Read by another version of its set, or by a set that no longer exists.
             else -> versions[record.parserSet] != record.parserVersion
         }
+
+        /** The version that [text], as [versionsText] writes it, gives [key], or null when it gives none. */
+        fun versionIn(text: String, key: String): Int? =
+            text.split(",").map { it.split("=") }.firstOrNull { it.size == 2 && it[0] == key }?.get(1)?.toIntOrNull()
 
         /** The versions as text such as "icici-bank=2,sbi=3", sorted by set, so the same versions always give the same text. */
         fun versionsText(versions: Map<String, Int>): String =

@@ -1,7 +1,6 @@
 package io.github.hisham1404.kanakku.data
 
 import io.github.hisham1404.kanakku.data.db.AccountEntity
-import io.github.hisham1404.kanakku.data.db.AccountType
 import io.github.hisham1404.kanakku.data.db.CardCycleEntity
 import io.github.hisham1404.kanakku.data.db.MessageSource
 import io.github.hisham1404.kanakku.data.db.ParseStatus
@@ -15,7 +14,10 @@ import io.github.hisham1404.kanakku.parser.Instrument
 import io.github.hisham1404.kanakku.parser.NoticeType
 import io.github.hisham1404.kanakku.parser.ParsedTransaction
 import io.github.hisham1404.kanakku.parser.SmsOutcome
+import io.github.hisham1404.kanakku.parser.ledger.AccountType
+import io.github.hisham1404.kanakku.parser.ledger.SmsTransaction
 import org.junit.Test
+import java.time.Instant
 import java.time.LocalDate
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -24,8 +26,6 @@ import kotlin.test.assertNull
 
 /** Every value is made up. The texts do not matter here: each test hands over the parser's verdict directly. */
 class ParseDecisionTest {
-    private val writer = TransactionWriter(now = { 1_000L })
-
     private val pending = RawMessageEntity(
         id = 11,
         sender = "AD-ICICIT-S",
@@ -68,7 +68,7 @@ class ParseDecisionTest {
         SmsOutcome.Recognised(Bank.ICICI, templateSet = set, template = "test", parserVersion = version, message = message)
 
     private fun decide(outcome: SmsOutcome, message: RawMessageEntity = pending, accounts: List<AccountEntity> = listOf(iciciCard)) =
-        ParseDecision.of(message, outcome, accounts, writer)
+        ParseDecision.of(message, outcome, accounts)
 
     @Test
     fun `an OTP or a message that is not financial is forgotten`() {
@@ -103,14 +103,14 @@ class ParseDecisionTest {
     }
 
     @Test
-    fun `a transaction gets the writer's ledger row`() {
+    fun `a transaction goes to the ledger with its message and the time it was received`() {
         val outcome = recognised(BankMessage.Transaction(txn))
         val decision = assertIs<ParseDecision.Save>(decide(outcome))
 
         assertEquals(ParseStatus.TRANSACTION, decision.status)
         assertEquals("icici-bank", decision.parserSet)
         assertEquals(2, decision.parserVersion)
-        assertEquals(writer.transactionFor(pending, outcome, txn), decision.transaction)
+        assertEquals(SmsTransaction(11, Bank.ICICI, txn, Instant.ofEpochMilli(1_795_000_000_000L)), decision.transaction)
         assertNull(decision.cardCycle)
     }
 

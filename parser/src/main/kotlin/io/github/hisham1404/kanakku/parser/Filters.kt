@@ -11,11 +11,43 @@ package io.github.hisham1404.kanakku.parser
  * never become a transaction or be stored (CLAUDE.md rule 5).
  *
  * It looks for a code next to OTP wording, not for the word "OTP" alone, because many
- * real transaction alerts end with "never share your OTP" and those must be kept.
+ * real transaction alerts end with "never share your OTP" and those must be kept. A code given
+ * right after the OTP wording is an OTP even when the message also talks about money
+ * ([CODE_STATED]); a looser match is ignored when the message says money already moved
+ * ([MONEY_MOVED]).
  */
 object OtpDetector {
+    /**
+     * The detector's version. [SmsParser.versions] lists it under [VERSION_KEY], so when it goes up
+     * the app reads every stored message again, and forgets each one that now reads as an OTP.
+     * Raise it whenever a change makes the detector read any message differently. Version 1 was
+     * the detector before it had a number; version 2 added [CODE_STATED] and [MONEY_TO_MOVE].
+     */
+    const val VERSION = 2
+
+    /** The key [SmsParser.versions] lists [VERSION] under. No template set has this id. */
+    const val VERSION_KEY = "otp-detector"
+
     private const val CODE_WORDS =
         """(?:otp|one[- ]time password|verification code|authori[sz]ation code|security code|passcode)"""
+
+    /**
+     * The [CODE_WORDS] that name a one-time code and nothing else. A card alert can print an
+     * authorisation code next to "spent", so only these words make [CODE_STATED] an OTP.
+     */
+    private const val OTP_WORDS = """(?:otp|one[- ]time password|verification code|passcode)"""
+
+    /**
+     * "Your OTP is 482913 for Rs 1,500.00 to be debited from ICICI Bank Credit Card XX4001",
+     * "OTP: 482913", "Verification code 4821". The code comes right after the OTP wording, with at
+     * most "is", a colon or a dash between, so the message is an OTP whatever else it says about
+     * money. An alert that only warns "never share your OTP" has no code there and is kept. The
+     * code may not run on into more digits or decimals: "OTP 12345.00" holds no code.
+     */
+    private val CODE_STATED = parserRegex(
+        """$ASCII_WORD_START$OTP_WORDS\s*(?:is\s*)?[:-]?\s*(?<![\d,.])\d{4,8}(?!\d)(?![.,]\d)""",
+        ignoreCase = true,
+    )
 
     /**
      * One word between a code and the OTP wording, in any script: letters, accent marks, digits
@@ -54,7 +86,7 @@ object OtpDetector {
         ignoreCase = true,
     )
 
-    /** "OTP: 123456", "Use OTP 123456 to log in", "verification code - 1234" */
+    /** "OTP: 123456", "Use OTP 123456 to log in", "verification code - 1234", "Authorisation code: 482913" */
     private val CODE_NEXT = parserRegex(
         """$ASCII_WORD_START$CODE_WORDS\s*[:-]?\s*(?<![\d,.])\d{4,8}(?![\d.,]\d)""",
         ignoreCase = true,
@@ -71,7 +103,8 @@ object OtpDetector {
     private val ONE_TIME_PIN = parserRegex("""${ASCII_WORD_START}one[- ]time pin$ASCII_WORD_END""", ignoreCase = true)
 
     /**
-     * Words that mean money already moved. A loose OTP match is ignored when these appear.
+     * Words that mean money already moved. A loose OTP match ([CODE_AFTER], [CODE_NEXT], a one-time
+     * PIN) is ignored when these appear, but [CODE_STATED] is not.
      * Each must start and end there, in ASCII, so the phone still finds "debited" in SBI's
      * garbled "debitedàSBI UPI".
      */
@@ -80,11 +113,23 @@ object OtpDetector {
         ignoreCase = true,
     )
 
+    /**
+     * Money that has not moved yet: "to be debited", "will be credited". An OTP says this about the
+     * payment it confirms, as in "OTP for Rs 1,500.00 to be debited from card XX4001 is 482913", so
+     * these words are taken out before looking for [MONEY_MOVED].
+     */
+    private val MONEY_TO_MOVE = parserRegex(
+        """$ASCII_WORD_START(?:to|will|shall|would) be (?:debited|credited)$ASCII_WORD_END""",
+        ignoreCase = true,
+    )
+
     fun isOtp(text: String): Boolean {
         if (CODE_FIRST.containsMatchIn(text) || CODE_DASH_FIRST.containsMatchIn(text) || USE_AS.containsMatchIn(text)) return true
-        if (ONE_TIME_PIN.containsMatchIn(text) && !MONEY_MOVED.containsMatchIn(text)) return true
+        if (CODE_STATED.containsMatchIn(text)) return true
+        val moneyMoved = MONEY_MOVED.containsMatchIn(MONEY_TO_MOVE.replace(text, " "))
+        if (ONE_TIME_PIN.containsMatchIn(text) && !moneyMoved) return true
         val looseMatch = CODE_AFTER.containsMatchIn(text) || CODE_NEXT.containsMatchIn(text)
-        return looseMatch && !MONEY_MOVED.containsMatchIn(text)
+        return looseMatch && !moneyMoved
     }
 }
 

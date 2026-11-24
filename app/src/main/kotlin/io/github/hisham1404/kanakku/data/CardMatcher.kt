@@ -1,8 +1,8 @@
 package io.github.hisham1404.kanakku.data
 
 import io.github.hisham1404.kanakku.data.db.AccountEntity
-import io.github.hisham1404.kanakku.data.db.AccountType
 import io.github.hisham1404.kanakku.parser.Bank
+import io.github.hisham1404.kanakku.parser.ledger.AccountType
 
 /**
  * Finds which of your credit cards a card bill SMS is about. A bill becomes a card statement only

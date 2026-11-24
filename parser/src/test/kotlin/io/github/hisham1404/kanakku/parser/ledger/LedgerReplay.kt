@@ -6,17 +6,18 @@ import io.github.hisham1404.kanakku.parser.IST
 import io.github.hisham1404.kanakku.parser.Instrument
 import io.github.hisham1404.kanakku.parser.ParsedTransaction
 import io.github.hisham1404.kanakku.parser.SmsOutcome
-import java.time.Duration
+import io.github.hisham1404.kanakku.parser.categories.Categoriser
 import java.time.Instant
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 
 /**
- * Runs parsed SMS through the ledger steps in arrival order, the way the app's worker will:
- * account matching, kind resolution, duplicate detection, pairing, derived card legs and bill
- * gaps. Test code only: the app does the same against its database. Feed it messages oldest first.
+ * Runs parsed SMS through the ledger in arrival order, the way the app's worker will. Each
+ * transaction goes through [LedgerPipeline.add], the code the app runs, on a [LedgerBuilder], the
+ * code [LedgerPipeline.rebuild] runs; this class only remembers how each step decided, and checks
+ * card bills against the rows. Test code only. Feed it messages oldest first.
  */
-internal class LedgerReplay(private val context: LedgerContext) {
+internal class LedgerReplay(private val context: LedgerContext, categoriser: Categoriser = FIRST_RUN_CATEGORISER) {
 
     /**
      * One transaction as it joined the ledger. [duplicate] is set both for a sure duplicate, which
@@ -52,10 +53,8 @@ internal class LedgerReplay(private val context: LedgerContext) {
     /** A card's last bill that was not a reminder: when its SMS arrived, and its due date if it printed one. */
     private data class SeenBill(val at: Instant, val dueDate: LocalDate?)
 
-    private val rows = mutableListOf<LedgerEntry>()
-    private val positions = mutableMapOf<Long, Int>()
+    private val builder = LedgerBuilder(LedgerPipeline(context, categoriser))
     private val lastBill = mutableMapOf<Long, SeenBill>()
-    private var nextId = 1L
 
     /** Every transaction, in arrival order. */
     val steps = mutableListOf<Step>()
@@ -64,10 +63,13 @@ internal class LedgerReplay(private val context: LedgerContext) {
     val bills = mutableListOf<BillCheck>()
 
     /** The ledger as it stands, in arrival order, derived rows right after the row they came from. */
-    val entries: List<LedgerEntry> get() = rows.toList()
+    val entries: List<LedgerEntry> get() = builder.rows.map { it.entry }
+
+    /** The rows as the pipeline keeps them, in the same order as [entries]. */
+    val rows: List<LedgerRow> get() = builder.rows
 
     /** The row with this id. */
-    fun entry(id: Long): LedgerEntry = rows[positions.getValue(id)]
+    fun entry(id: Long): LedgerEntry = builder.row(id).entry
 
     /** Adds one parsed SMS. Only transactions and card bills change the ledger. */
     fun add(rawSmsId: Long, receivedAt: Instant, outcome: SmsOutcome) {
@@ -80,36 +82,26 @@ internal class LedgerReplay(private val context: LedgerContext) {
     }
 
     private fun addTransaction(rawSmsId: Long, bank: Bank, txn: ParsedTransaction, receivedAt: Instant) {
-        val match = matchAccount(bank, txn.instrument, txn.accountDigits, context.accounts)
-        val account = match.accountOrNull
-        val decision = resolveKind(txn, account, context)
-        var entry = LedgerEntry.fromParsed(nextId++, rawSmsId, bank, txn, receivedAt, account, decision.kind)
-        val recent = recentRows(receivedAt)
+        val update = builder.add(SmsTransaction(rawSmsId, bank, txn, receivedAt))
+        update.refill?.let(::recordRefill)
+        steps += Step(rawSmsId, bank, txn, update.match, update.decision, update.row.entry.id, update.duplicate, update.pair, update.derived)
+    }
 
-        val duplicate = findDuplicate(entry, recent)
-        var pair: EntryPair? = null
-        var derived: DerivedCardLeg? = null
-        if (duplicate != null && duplicate.sure) {
-            entry = entry.copy(excluded = true)
-            fillOriginal(duplicate.originalId, txn, receivedAt)
-        } else {
-            // A possible duplicate stays in the ledger like any other row until you answer the review.
-            pair = findPair(entry, recent, context)
-            if (pair != null) {
-                val (mine, theirs) = pair.linked()
-                entry = mine
-                rows[positions.getValue(theirs.id)] = theirs
-            } else {
-                derived = deriveCardLeg(entry, decision, recent, context, nextId)
-                if (derived != null) {
-                    nextId++
-                    entry = derived.bankCredit
-                }
-            }
-        }
-        append(entry)
-        derived?.let { append(it.cardDebit) }
-        steps += Step(rawSmsId, bank, txn, match, decision, entry.id, duplicate, pair, derived)
+    /**
+     * Updates the step of the row a sure duplicate filled in. The fill changes only the account
+     * digits, counterparty, UPI ID and hints (see [fillFromDuplicate]), so the step's transaction
+     * takes them from the filled row.
+     */
+    private fun recordRefill(refill: Refill) {
+        val index = steps.indexOfFirst { it.entryId == refill.originalId }
+        val step = steps[index]
+        val row = entry(refill.originalId)
+        steps[index] = step.copy(
+            txn = step.txn.copy(accountDigits = row.accountDigits, counterparty = row.counterparty, vpa = row.vpa, hints = row.hints),
+            match = refill.match ?: step.match,
+            decision = refill.decision,
+            pair = refill.pair,
+        )
     }
 
     private fun addBill(rawSmsId: Long, bank: Bank, bill: BankMessage.CardBill, receivedAt: Instant) {
@@ -133,7 +125,7 @@ internal class LedgerReplay(private val context: LedgerContext) {
             bills += BillCheck(rawSmsId, bank, card.id, status)
             return
         }
-        val gap = checkBillGap(bill, card, rows, previous!!.at, receivedAt)
+        val gap = checkBillGap(bill, card, entries, previous!!.at, receivedAt)
         bills += BillCheck(rawSmsId, bank, card.id, BillStatus.CHECKED, gap)
     }
 
@@ -151,69 +143,7 @@ internal class LedgerReplay(private val context: LedgerContext) {
             ChronoUnit.DAYS.between(previous.at.atZone(IST).toLocalDate(), at.atZone(IST).toLocalDate()) < REMINDER_DAYS
         }
 
-    /**
-     * Gives the original row what only its sure duplicate knew, such as the payer's UPI ID or the
-     * account digits, and decides its kind again (see [fillFromDuplicate]). A row with no account
-     * matches again with the new digits. Then the row looks for its other side again among the
-     * recent rows at [now], because its new account or kind may find the pair it missed. A row
-     * already linked keeps what it has, and so does a derived row, which has no transaction of its
-     * own.
-     */
-    private fun fillOriginal(originalId: Long, duplicateTxn: ParsedTransaction, now: Instant) {
-        val index = steps.indexOfFirst { it.entryId == originalId }
-        if (index < 0) return
-        val step = steps[index]
-        val row = entry(originalId)
-        if (row.linkedId != null) return
-        val filled = fillFromDuplicate(step.txn, duplicateTxn) ?: return
-        val match = if (row.accountId == null) {
-            matchAccount(step.bank, filled.instrument, filled.accountDigits, context.accounts)
-        } else {
-            step.match
-        }
-        val account = match.accountOrNull
-        val decision = resolveKind(filled, account, context)
-        var updated = row.copy(
-            accountId = account?.id,
-            accountType = account?.type,
-            accountDigits = filled.accountDigits,
-            counterparty = filled.counterparty,
-            vpa = filled.vpa,
-            hints = filled.hints,
-            kind = decision.kind,
-        )
-        val pair = findPair(updated, recentRows(now), context)
-        if (pair != null) {
-            val (mine, theirs) = pair.linked()
-            updated = mine
-            rows[positions.getValue(theirs.id)] = theirs
-        }
-        rows[positions.getValue(originalId)] = updated
-        steps[index] = step.copy(txn = filled, match = match, decision = decision, pair = pair)
-    }
-
-    /**
-     * The rows that arrived at most 10 days ([RECENT]) before [now], or after it. It checks every
-     * row, so an older message that a catch-up scan adds after newer ones hides none of them.
-     */
-    private fun recentRows(now: Instant): List<LedgerEntry> {
-        val cutoff = now.minus(RECENT)
-        return rows.filter { !it.receivedAt.isBefore(cutoff) }
-    }
-
-    private fun append(entry: LedgerEntry) {
-        positions[entry.id] = rows.size
-        rows += entry
-    }
-
     private companion object {
-        /**
-         * Longer than every window the duplicate and pairing rules use. The longest is a reversal's
-         * 30 calendar days after the payment's date, which can span a little over 31 days by the clock:
-         * from early on the payment's day to an alert just after midnight at the end of the 30th day.
-         */
-        val RECENT: Duration = Duration.ofDays(32)
-
         /** When a bill or the previous one has no due date, a bill this soon after the previous one is its reminder. */
         const val REMINDER_DAYS = 20L
     }

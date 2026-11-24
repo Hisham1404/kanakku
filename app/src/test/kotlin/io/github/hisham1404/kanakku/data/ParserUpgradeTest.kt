@@ -3,6 +3,7 @@ package io.github.hisham1404.kanakku.data
 import io.github.hisham1404.kanakku.data.db.MessageSource
 import io.github.hisham1404.kanakku.data.db.ParseStatus
 import io.github.hisham1404.kanakku.data.db.RawMessageEntity
+import io.github.hisham1404.kanakku.parser.OtpDetector
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import kotlin.test.assertEquals
@@ -17,7 +18,7 @@ class ParserUpgradeTest {
 
     private fun upgrade(versions: Map<String, Int> = this.versions) = ParserUpgrade(
         rawMessages = RawMessageRepository(rawDao),
-        settings = SettingsRepository(settingsDao),
+        settings = SettingsRepository(settingsDao, inTransaction = { it() }),
         versions = versions,
         queueParse = { ids -> queued += ids },
     )
@@ -78,6 +79,23 @@ class ParserUpgradeTest {
 
         assertEquals(listOf(listOf(3L)), queued)
         assertEquals("icici-bank=3,sbi=3", settingsDao.values[ParserUpgrade.KEY_PARSER_VERSIONS])
+    }
+
+    @Test
+    fun `a new OTP detector queues every parsed message again, since any of them may read as an OTP now`() = runTest {
+        row(1, ParseStatus.TRANSACTION, "icici-bank", 3) // read by the current version of its set
+        row(2, ParseStatus.NOTICE, "sbi", 2)
+        row(3, ParseStatus.UNKNOWN)
+        row(4, ParseStatus.PENDING) // waiting for its first parse anyway
+        upgrade(versions + (OtpDetector.VERSION_KEY to 1)).queueRereads()
+        queued.clear()
+
+        // The detector goes up and no set does, as when a change to the detector forgot the sets.
+        assertEquals(3, upgrade(versions + (OtpDetector.VERSION_KEY to 2)).queueRereads())
+
+        assertEquals(listOf(listOf(1L, 2L, 3L)), queued)
+        queued.clear()
+        assertEquals(0, upgrade(versions + (OtpDetector.VERSION_KEY to 2)).queueRereads(), "Checked once, they are not queued again")
     }
 
     @Test

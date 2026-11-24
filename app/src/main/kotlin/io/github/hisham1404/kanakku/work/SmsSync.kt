@@ -22,12 +22,12 @@ sealed interface FirstScanProgress {
     data object NotStarted : FirstScanProgress
 
     /**
-     * Reading your messages. [done] of the [total] bank messages found are stored so far; both are
-     * 0 until the inbox has been read.
+     * Reading your messages. [done] of the [total] rows in the inbox, from every sender, have been
+     * read and saved so far; both are 0 until the first page has been read.
      */
     data class Reading(val done: Int, val total: Int) : FirstScanProgress
 
-    /** Every bank message in the inbox is stored and queued for parsing; the ledger fills in over the next moments. */
+    /** Every message the store gate keeps is stored and queued for parsing; the ledger fills in over the next moments. */
     data object Done : FirstScanProgress
 
     /** It stopped. [permissionMissing] is true when Kanakku may not read SMS. Start it again to retry. */
