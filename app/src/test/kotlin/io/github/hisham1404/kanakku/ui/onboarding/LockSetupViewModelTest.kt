@@ -1,7 +1,7 @@
 package io.github.hisham1404.kanakku.ui.onboarding
 
 import io.github.hisham1404.kanakku.ui.lock.AppLock
-import io.github.hisham1404.kanakku.ui.model.SettingsStore
+import io.github.hisham1404.kanakku.ui.model.FakeSettingsStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -20,7 +20,7 @@ import kotlin.test.assertTrue
 @OptIn(ExperimentalCoroutinesApi::class)
 class LockSetupViewModelTest {
 
-    private val settings = SettingsStore()
+    private val settings = FakeSettingsStore()
     private val appLock = AppLock(settings, now = { 0L })
 
     @Before

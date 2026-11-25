@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -12,6 +13,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -29,6 +35,7 @@ import io.github.hisham1404.kanakku.ui.icons.KanakkuIcon
 import io.github.hisham1404.kanakku.ui.theme.KanakkuSizes
 import io.github.hisham1404.kanakku.ui.theme.KanakkuTheme
 import io.github.hisham1404.kanakku.ui.theme.KanakkuType
+import kotlinx.coroutines.delay
 
 // Empty and lock states are the only places where content is centred (design kit 6.20). No
 // illustrations: a ringed glyph, a headline, one line, one button.
@@ -131,6 +138,31 @@ fun LockPrompt(
     }
 }
 
+/**
+ * A screen whose data is still on its way (decision 27): the database opens on the first read,
+ * which can take a moment. Nothing shows for the first [delayMillis], so a quick load never
+ * flashes; then a quiet "Loading" in ink-2, centred in the space it is given.
+ */
+@Composable
+fun LoadingState(modifier: Modifier = Modifier, delayMillis: Long = 400) {
+    // remember keeps the flag between redraws. It starts true when there is no wait (previews).
+    var showing by remember { mutableStateOf(delayMillis <= 0) }
+    // LaunchedEffect(Unit) runs once, after the first drawing, like useEffect with no dependencies.
+    LaunchedEffect(Unit) {
+        delay(delayMillis)
+        showing = true
+    }
+    Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        if (showing) {
+            Text(
+                text = stringResource(R.string.loading),
+                style = KanakkuType.secondary,
+                color = KanakkuTheme.colors.ink2,
+            )
+        }
+    }
+}
+
 @KanakkuPreviews
 @Composable
 private fun EmptyStatePreview() {
@@ -153,5 +185,13 @@ private fun LockPromptPreview() {
             onUnlock = {},
             modifier = Modifier.padding(vertical = 24.dp),
         )
+    }
+}
+
+@KanakkuPreviews
+@Composable
+private fun LoadingStatePreview() {
+    PreviewSurface {
+        LoadingState(modifier = Modifier.padding(vertical = 24.dp), delayMillis = 0)
     }
 }

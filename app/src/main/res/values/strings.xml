@@ -38,6 +38,13 @@
     <string name="step_count">%1$d of %2$d</string>
     <string name="unlock">Unlock</string>
 
+    <!-- Shared: the month sheet (decision 17), loading (decision 27) and a change that could not
+         be saved (decision 41). -->
+    <string name="month_sheet_title">Month</string>
+    <string name="loading">Loading…</string>
+    <string name="save_failed">Couldn’t save that. Try again.</string>
+    <string name="undo">Undo</string>
+
     <!-- Home (the Main board). %1$s is the month: "November". -->
     <string name="home_spent_in">Spent in %1$s</string>
     <string name="home_open_transactions">Open %1$s’s transactions</string>
@@ -60,17 +67,26 @@
     <string name="pace_than_by_this_day">than by this day in %1$s</string>
     <string name="pace_same">The same</string>
     <string name="pace_same_as_by_this_day">as by this day in %1$s</string>
+    <!-- A past month picked from the month sheet is over, so it is set against the whole month
+         before it: "₹757 less than in September". -->
+    <string name="pace_than_month">than in %1$s</string>
+    <string name="pace_same_as_month">as in %1$s</string>
 
     <!-- What a screen reader says for the spendline. -->
     <string name="spendline_description">Spendline: %1$s spent by today, %2$s, %3$s than by %4$s. %5$s ended at %6$s.</string>
     <string name="spendline_description_same">Spendline: %1$s spent by today, %2$s, the same as by %3$s. %4$s ended at %5$s.</string>
     <string name="spendline_description_alone">Spendline: %1$s spent by today, %2$s.</string>
+    <!-- A past month: "Spendline: ₹54,880 spent in October. September ended at ₹51,200." -->
+    <string name="spendline_description_past">Spendline: %1$s spent in %2$s. %3$s ended at %4$s.</string>
+    <string name="spendline_description_past_alone">Spendline: %1$s spent in %2$s.</string>
 
     <!-- Card bill lines on Home -->
     <string name="bill_due_overdue">Due %1$s, %2$s</string>
     <string name="bill_due_today">Due today</string>
     <string name="bill_due_on">Due %1$s</string>
     <string name="bill_unbilled">Unbilled, statement on %1$s</string>
+    <string name="bill_unbilled_no_date">Unbilled</string>
+    <string name="bill_due_no_date">Bill due</string>
     <plurals name="days_overdue">
         <item quantity="one">%d day overdue</item>
         <item quantity="other">%d days overdue</item>
@@ -84,6 +100,8 @@
     <!-- What a screen reader calls the group of filter chips. -->
     <string name="transactions_filter_group">Show transactions</string>
     <string name="transactions_not_counted">Not counted in %1$s spend</string>
+    <!-- A past month picked on Home or Insights: "Showing October". -->
+    <string name="transactions_showing_month">Showing %1$s</string>
     <string name="transactions_empty_title">Nothing here</string>
     <string name="transactions_empty_body">Transactions that match will show here.</string>
 
@@ -96,14 +114,20 @@
     <string name="card_due_overdue">%1$s due %2$s, %3$s</string>
     <string name="card_due_today">%1$s due today</string>
     <string name="card_due_on">%1$s due %2$s</string>
+    <string name="card_due_no_date">%1$s due</string>
     <string name="card_last_bill_paid">Last bill %1$s, paid %2$s</string>
     <string name="card_awaiting_statement">Awaiting statement on %1$s</string>
+    <string name="card_awaiting_statement_no_date">Awaiting the next statement</string>
     <string name="card_unbilled">Unbilled %1$s, statement on %2$s</string>
+    <string name="card_unbilled_no_date">Unbilled %1$s</string>
     <string name="card_unbilled_with_foreign">Unbilled %1$s and %2$s not in ₹ yet</string>
     <string name="card_mark_paid">Mark paid</string>
     <string name="cd_card_mark_paid">Mark paid, %1$s</string>
+    <!-- The message after "Mark paid", with Undo (decision 21). -->
+    <string name="card_marked_paid">Bill marked paid</string>
     <string name="accounts_banks">Bank accounts</string>
     <string name="balance_as_of">As of %1$s</string>
+    <string name="balance_not_known">No balance in an SMS yet</string>
     <string name="accounts_balances_note">Balances are from each bank’s latest SMS.</string>
 
     <!-- Insights (the Insights board) -->
@@ -123,6 +147,8 @@
 
     <!-- The transaction screen (the TransactionDetail board) -->
     <string name="detail_change">Change</string>
+    <!-- Saves the category picked in the sheet "Change" opens. -->
+    <string name="detail_save_category">Save</string>
     <string name="cd_change_category">Change category</string>
     <!-- %1$s is the month: "Counted in November spend". -->
     <string name="detail_counted_in">Counted in %1$s spend</string>
@@ -142,6 +168,8 @@
     <string name="reason_your_choice_last_month">Chosen because you put %1$s in %2$s last month.</string>
     <!-- %3$s is a date: "12 Nov". -->
     <string name="reason_your_choice_on">Chosen because you put %1$s in %2$s on %3$s.</string>
+    <!-- When the day of that earlier choice is not known. -->
+    <string name="reason_your_choice">Chosen because you put %1$s in %2$s before.</string>
     <string name="reason_merchant_list">Chosen because Kanakku’s merchant list puts %1$s in %2$s.</string>
     <!-- %1$s is the category, %2$d how alike the names are: "(86% alike)". -->
     <string name="reason_similar_name">Suggested because it’s like a shop you put in %1$s (%2$d%% alike). It waits in Review for you.</string>
@@ -149,6 +177,10 @@
     <string name="reason_payment_to_person">Money sent to a person goes to People until you choose. It waits in Review for you.</string>
     <string name="reason_no_match">No shop or rule matched, so it waits in Review for a category.</string>
     <string name="reason_chosen_by_you">You chose this category.</string>
+    <!-- A fee and a cash withdrawal take their category from their kind. %1$s is the category. -->
+    <string name="reason_kind_fee">Chosen because fees always go in %1$s.</string>
+    <string name="reason_kind_cash">Chosen because cash withdrawals always go in %1$s.</string>
+    <string name="reason_kind_other">Chosen by its kind.</string>
 
     <!-- Why money is not spend. %1$s is an account: "SBI ••2649". -->
     <string name="kind_income">Money in. Income isn’t spend.</string>
@@ -159,6 +191,24 @@
     <string name="kind_investment">Put into investments, which aren’t spend.</string>
     <!-- %1$s is the foreign amount: "USD 15.00". -->
     <string name="kind_no_rupee_amount">The SMS gave only %1$s. It counts once its ₹ amount is known.</string>
+
+    <!-- A row's category line. A spend with no category yet, then each kind's own name, for the
+         kinds that get no category. -->
+    <string name="category_uncategorised">Uncategorised</string>
+    <string name="kind_name_spend">Spend</string>
+    <string name="kind_name_income">Income</string>
+    <string name="kind_name_self_transfer">Self-transfer</string>
+    <string name="kind_name_card_payment">Card bill</string>
+    <string name="kind_name_refund">Refund</string>
+    <string name="kind_name_fee">Fee</string>
+    <string name="kind_name_investment">Investment</string>
+    <string name="kind_name_cash_withdrawal">Cash withdrawal</string>
+    <!-- A row's second line: the category, then the account. "Groceries, ICICI ••7302" -->
+    <string name="row_category_account">%1$s, %2$s</string>
+    <!-- A row left out of the totals says why in place of its category (decision 40):
+         "Not counted, ICICI ••7302". -->
+    <string name="row_left_out_by_you">Not counted</string>
+    <string name="row_left_out_not_added">Card or account not added</string>
 
     <!-- Choosing a category (Review's "More" and the transaction screen's "Change") -->
     <string name="category_group">Category</string>
@@ -178,6 +228,12 @@
     <string name="review_why_other">Kanakku isn’t sure about this one.</string>
     <!-- "Always put Hilltop Stores in Groceries" -->
     <string name="review_always_put">Always put %1$s in %2$s</string>
+    <!-- Every payment to one merchant is one question (decision 18). %1$d is how many, %2$s the
+         merchant: "One answer files all 3 payments to Hilltop Stores." -->
+    <plurals name="review_group_note">
+        <item quantity="one">One answer files this payment to %2$s.</item>
+        <item quantity="other">One answer files all %1$d payments to %2$s.</item>
+    </plurals>
     <string name="review_confirm">Confirm</string>
     <string name="review_skip">Skip for now</string>
     <string name="review_show_sms">Show the original SMS</string>
@@ -212,6 +268,9 @@
     <string name="quick_add_title">Add cash spend</string>
     <string name="quick_add_from_cash">Today, from cash you withdrew</string>
     <string name="quick_add_save">Save</string>
+    <!-- A cash spend you add, as the lists show it: "Cash spend", "Food and dining, Cash". -->
+    <string name="cash_spend_title">Cash spend</string>
+    <string name="cash_account">Cash</string>
     <!-- What a screen reader says for the amount being typed: "Amount, ₹240". -->
     <string name="cd_amount">Amount, %1$s</string>
 
@@ -285,6 +344,10 @@
 
     <!-- Settings (the Settings board) -->
     <string name="settings_title">Settings</string>
+    <string name="settings_you">You</string>
+    <string name="settings_your_upi_ids">Your UPI IDs</string>
+    <string name="settings_accounts_and_cards">Accounts and cards</string>
+    <string name="settings_none_yet">None yet</string>
     <string name="settings_privacy">Privacy</string>
     <string name="settings_hide_amounts">Hide amounts</string>
     <string name="settings_app_lock">App lock</string>
@@ -310,6 +373,8 @@
     <string name="settings_categories">Categories</string>
     <string name="settings_rules">Rules</string>
     <string name="settings_count_cash">Count cash withdrawals as spend</string>
+    <!-- A cash spend added from withdrawn cash would otherwise count twice (decision 20). -->
+    <string name="settings_count_cash_subtitle">Turn off if you add each cash spend yourself</string>
     <string name="settings_reading_sms">Reading SMS</string>
     <string name="settings_unknown_messages">Unknown messages</string>
     <string name="settings_templates">Templates</string>
@@ -328,6 +393,76 @@
     <!-- A short message for a row whose screen is not built yet. -->
     <string name="not_built_yet">Not built yet</string>
 
+    <!-- Settings > You (decision 16) -->
+    <string name="you_title">You</string>
+    <string name="you_names_body">Banks print your name on money you send yourself. Kanakku looks for these names to tell a self-transfer from a payment.</string>
+    <string name="you_upi_ids_body">Money between your own UPI IDs is a self-transfer, not spend.</string>
+    <string name="you_add_name_label">Add a name</string>
+    <string name="you_add_upi_id_label">Add a UPI ID</string>
+    <string name="you_add">Add</string>
+    <string name="cd_add_name">Add this name</string>
+    <string name="cd_add_upi_id">Add this UPI ID</string>
+    <!-- "Remove NIKHIL MENON" -->
+    <string name="cd_remove">Remove %1$s</string>
+
+    <!-- Settings > Accounts and cards, and setup's step 3 (decisions 26 and 43) -->
+    <string name="accounts_yours">Yours</string>
+    <string name="accounts_archived">Archived</string>
+    <string name="accounts_none_yet">No accounts or cards yet. Add one, or add the digits your SMS named below.</string>
+    <string name="accounts_not_added">Seen in SMS, not added</string>
+    <string name="accounts_not_added_body">Their transactions aren’t counted until you add them.</string>
+    <string name="accounts_not_added_reading">Reading your messages…</string>
+    <string name="accounts_not_added_none">Every account and card your SMS named is one of yours.</string>
+    <string name="accounts_add">Add</string>
+    <string name="accounts_restore">Restore</string>
+    <!-- "ICICI Bank ••7302" -->
+    <string name="accounts_row_bank_digits">%1$s ••%2$s</string>
+    <!-- "••9142" -->
+    <string name="digits_masked">••%1$s</string>
+    <string name="cd_add_account">Add an account or card</string>
+    <!-- "Restore Old SBI" -->
+    <string name="cd_restore">Restore %1$s</string>
+    <!-- Digits SMS named: the bank, the kind, the last digits. "slice credit card ••6064" -->
+    <string name="not_added_title">%1$s %2$s ••%3$s</string>
+    <string name="instrument_bank_account">account</string>
+    <string name="instrument_debit_card">debit card</string>
+    <string name="instrument_credit_card">credit card</string>
+    <!-- How many messages named them, then why they are not yours: "12 messages, not added". -->
+    <string name="not_added_subtitle">%1$s, %2$s</string>
+    <plurals name="not_added_messages">
+        <item quantity="one">%d message</item>
+        <item quantity="other">%d messages</item>
+    </plurals>
+    <string name="not_added_reason_rare">seen rarely</string>
+    <string name="not_added_reason_bank_unclear">bank account unclear</string>
+    <string name="not_added_reason_archived">archived</string>
+    <string name="not_added_reason_never">not added</string>
+    <!-- What a screen reader says for the button: "Add, slice credit card ••6064". -->
+    <string name="cd_not_added_action">%1$s, %2$s</string>
+    <string name="account_form_add_title">Add an account or card</string>
+    <string name="account_form_edit_title">Edit account or card</string>
+    <string name="account_form_name">Name</string>
+    <string name="account_form_type">Type</string>
+    <string name="account_type_bank">Bank account</string>
+    <string name="account_type_card">Credit card</string>
+    <string name="account_form_bank">Bank</string>
+    <string name="account_form_digits">Last digits</string>
+    <string name="account_form_digits_hint">3 to 6 digits, as your SMS show them</string>
+    <string name="account_form_statement_day">Statement day</string>
+    <string name="account_form_due_day">Due day</string>
+    <string name="account_form_day_hint">A day of the month, 1 to 31</string>
+    <!-- "Debit cards: ••9142" -->
+    <string name="account_form_debit_cards">Debit cards: %1$s</string>
+    <string name="account_form_save">Save</string>
+    <string name="account_form_archive">Archive</string>
+    <string name="account_form_archive_note">An archived account keeps its transactions, but they aren’t counted until you restore it.</string>
+    <!-- Bank names, as the account form and the digits SMS named show them. -->
+    <string name="bank_icici">ICICI Bank</string>
+    <string name="bank_sbi">State Bank of India</string>
+    <string name="bank_slice">slice</string>
+    <string name="bank_jupiter_edge">Jupiter Edge+ (CSB Bank)</string>
+    <string name="bank_federal">Federal Bank</string>
+
     <!-- Data check: counts from the database, for checking the phone. Numbers only. -->
     <string name="data_check_title">Data check</string>
     <string name="data_check_messages">Messages stored</string>
@@ -338,6 +473,7 @@
     <string name="data_check_status_declined">Declined</string>
     <string name="data_check_status_unknown">Unknown</string>
     <string name="data_check_status_promotion">Adverts</string>
+    <string name="data_check_status_not_money">Marked not money</string>
     <string name="data_check_failed_saves">Last save failed</string>
     <string name="data_check_ledger">Ledger</string>
     <string name="data_check_transactions">Transactions</string>

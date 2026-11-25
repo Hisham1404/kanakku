@@ -13,7 +13,14 @@ class FirstScanProgressTest {
     @Test
     fun `a finished first scan reads as done for good, whatever WorkManager remembers`() {
         assertEquals(FirstScanProgress.Done, from(done = true))
-        assertEquals(FirstScanProgress.Done, from(done = true, state = WorkInfo.State.FAILED))
+        assertEquals(FirstScanProgress.Done, from(done = true, state = WorkInfo.State.SUCCEEDED))
+        assertEquals(FirstScanProgress.Done, from(done = true, state = WorkInfo.State.RUNNING))
+    }
+
+    @Test
+    fun `a first scan that read the inbox but then failed or was stopped says so, so it can be started again`() {
+        assertEquals(FirstScanProgress.DoneButStopped, from(done = true, state = WorkInfo.State.FAILED))
+        assertEquals(FirstScanProgress.DoneButStopped, from(done = true, state = WorkInfo.State.CANCELLED))
     }
 
     @Test

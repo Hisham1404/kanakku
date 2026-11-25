@@ -64,6 +64,9 @@ sealed interface ParseDecision {
             // The store gate keeps these out; this also clears any stored before the gate did.
             if (RawMessageGate.isOtpOnlySender(message.sender)) return Forget
             val status = ParseStatus.of(outcome) ?: return Forget
+            // You said it holds no money (decision 19): a newer parser does not undo that. An OTP
+            // verdict, just above, still deletes it.
+            if (message.parseStatus == ParseStatus.NOT_MONEY) return Unchanged
             // `as?` is a cast that gives null instead of failing, so these are null unless a template recognised it.
             val recognised = outcome as? SmsOutcome.Recognised
             val parserSet = recognised?.templateSet

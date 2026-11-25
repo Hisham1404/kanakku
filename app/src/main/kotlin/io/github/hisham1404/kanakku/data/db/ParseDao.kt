@@ -38,20 +38,21 @@ interface ParseDao {
 
     /**
      * Every ledger row read from a message stored with [status] whose SMS arrived at [since] or
-     * later, in epoch milliseconds, newer ones included. With TRANSACTION, these are the rows the
-     * ledger rules compare a new message with: a row kept, set aside, after its message stopped
-     * reading as a transaction counts nowhere, so it is left out (LedgerPipeline.setAside).
+     * later, in epoch milliseconds, newer ones included, but never a row kept set aside. With
+     * TRANSACTION, these are the rows the ledger rules compare a new message with: a row kept set
+     * aside counts nowhere, so it is left out (decision 38, LedgerPipeline.setAside). Its own column
+     * says so, since a rebuild can set a row aside while its message still has its old status.
      */
     @Query(
         "SELECT transactions.* FROM transactions JOIN raw_messages ON raw_messages.id = transactions.raw_message_id " +
-            "WHERE raw_messages.parse_status = :status AND transactions.received_at >= :since " +
+            "WHERE raw_messages.parse_status = :status AND transactions.kept_aside = 0 AND transactions.received_at >= :since " +
             "ORDER BY transactions.received_at, transactions.id",
     )
     suspend fun smsTransactionsSince(since: Long, status: ParseStatus): List<TransactionEntity>
 
-    /** Every ledger row read from an SMS, for a rebuild: the rows kept, set aside, too. */
-    @Query("SELECT * FROM transactions WHERE raw_message_id IS NOT NULL ORDER BY received_at, id")
-    suspend fun smsTransactions(): List<TransactionEntity>
+    /** Every ledger row, for a rebuild: the rows kept set aside and the rows you entered by hand too. */
+    @Query("SELECT * FROM transactions ORDER BY received_at, id")
+    suspend fun ledgerRows(): List<TransactionEntity>
 
     /** These ledger rows, by id. */
     @Query("SELECT * FROM transactions WHERE id IN (:ids) ORDER BY id")

@@ -61,6 +61,17 @@ sealed interface Route : NavKey {
     @Serializable
     data object DataCheck : Route
 
+    /** Your names on bank messages and your own UPI IDs (decision 16), from Settings. */
+    @Serializable
+    data object You : Route
+
+    /**
+     * Your accounts and cards, and the digits SMS named that are not one of them (decisions 26
+     * and 43), from Settings. Its add and edit form opens in place, so it needs no route.
+     */
+    @Serializable
+    data object AccountsAndCards : Route
+
     // A bottom sheet over the screen below it.
 
     /** Adding a cash spend, from the small button on Home. */

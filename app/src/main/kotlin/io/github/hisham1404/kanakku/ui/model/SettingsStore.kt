@@ -1,91 +1,91 @@
 package io.github.hisham1404.kanakku.ui.model
 
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * The app settings the screens share. For now it keeps them in memory only, so they reset when
- * the app's process ends; a saved settings file replaces it later.
+ * The app settings the screens share. The app uses the saved store (data/SavedSettingsStore.kt),
+ * which keeps them in the encrypted database; previews and tests use [FakeSettingsStore].
  *
- * Replace it before the real ledger is connected. When Android ends the process in the
- * background, this store comes back with the lock off and setup not done, so the app would show
- * the ledger unlocked. The saved store (not `androidx.security:security-crypto`, CLAUDE.md
- * rule 7) starts with [loaded] false and reads the app lock, its timeout and [setupFinished]
- * before it turns [loaded] true.
+ * An `interface` lists what a store offers without saying how, like a TypeScript interface, so
+ * the screens work the same with either one.
  *
  * A StateFlow always holds a current value and tells its collectors when it changes, like a
- * small observable store. The mutable one stays private, so only this class can change it.
+ * small observable store.
  */
-class SettingsStore {
-    private val hideAmountsFlow = MutableStateFlow(false)
-    private val appLockFlow = MutableStateFlow(false)
-    private val lockTimeoutFlow = MutableStateFlow(LockTimeout.Default)
-    private val amountsInNotificationsFlow = MutableStateFlow(false)
-    private val countCashFlow = MutableStateFlow(true)
-    private val setupFinishedFlow = MutableStateFlow(false)
-    private val selfNamesFlow = MutableStateFlow(SampleSelfNames)
-
+interface SettingsStore {
     /** True while the eye button on Home hides every amount (design kit 5). */
-    val hideAmounts: StateFlow<Boolean> = hideAmountsFlow.asStateFlow()
+    val hideAmounts: StateFlow<Boolean>
 
     /**
-     * True once the settings have been read. This store keeps them in memory, so it is always
-     * true. A store that reads a file starts at false, and the app shows nothing until it turns
-     * true, so the ledger never shows before the app knows whether the lock is on.
+     * True once the settings have been read. Until then the app shows the lock screen and nothing
+     * else (decision 15), so the ledger never shows before the app knows whether the lock is on. A
+     * store that cannot read its settings stays false: the lock fails closed.
      */
-    val loaded: StateFlow<Boolean> = MutableStateFlow(true).asStateFlow()
+    val loaded: StateFlow<Boolean>
 
     /** True when Kanakku asks for your fingerprint or screen lock when it opens. */
-    val appLockEnabled: StateFlow<Boolean> = appLockFlow.asStateFlow()
+    val appLockEnabled: StateFlow<Boolean>
 
     /** How long Kanakku can stay in the background before the lock asks again. */
-    val lockTimeout: StateFlow<LockTimeout> = lockTimeoutFlow.asStateFlow()
+    val lockTimeout: StateFlow<LockTimeout>
 
     /** True when notifications may show amounts. Off unless you turn it on. */
-    val amountsInNotifications: StateFlow<Boolean> = amountsInNotificationsFlow.asStateFlow()
+    val amountsInNotifications: StateFlow<Boolean>
 
-    /** True when cash taken out at an ATM counts as spend on the day it is withdrawn. */
-    val countCashWithdrawalsAsSpend: StateFlow<Boolean> = countCashFlow.asStateFlow()
+    /** True when cash taken out at an ATM counts as spend on the day it is withdrawn. On by default. */
+    val countCashWithdrawalsAsSpend: StateFlow<Boolean>
 
     /** True once the four setup steps are done, so the app opens on Home. */
-    val setupFinished: StateFlow<Boolean> = setupFinishedFlow.asStateFlow()
+    val setupFinished: StateFlow<Boolean>
 
-    /** The names your banks print for you, used to spot transfers between your own accounts. */
-    val selfNames: StateFlow<List<String>> = selfNamesFlow.asStateFlow()
+    /**
+     * The names your banks print for you, used to spot transfers between your own accounts
+     * (decision 16). Nothing is prefilled: empty until you add one.
+     */
+    val selfNames: StateFlow<List<String>>
+
+    /** Your own UPI IDs, used the same way as [selfNames]. Empty until you add one. */
+    val ownUpiIds: StateFlow<List<String>>
+
+    /**
+     * True after a switch or choice could not be saved. The switch has gone back to the value that
+     * is saved, and a screen shows a short message, then calls [clearSaveFailed].
+     */
+    val saveFailed: StateFlow<Boolean>
 
     /** Hides or shows every amount in the app. */
-    fun setHideAmounts(hidden: Boolean) {
-        hideAmountsFlow.value = hidden
-    }
+    fun setHideAmounts(hidden: Boolean)
 
     /**
      * Turns the app lock on or off. To turn it on, call `AppLock.turnOn` instead: it unlocks
      * first, so the lock screen never covers the screen that just turned it on.
      */
-    fun setAppLockEnabled(enabled: Boolean) {
-        appLockFlow.value = enabled
-    }
+    fun setAppLockEnabled(enabled: Boolean)
 
     /** Sets how long Kanakku can stay in the background before the lock asks again. */
-    fun setLockTimeout(timeout: LockTimeout) {
-        lockTimeoutFlow.value = timeout
-    }
+    fun setLockTimeout(timeout: LockTimeout)
 
     /** Lets notifications show amounts, or not. */
-    fun setAmountsInNotifications(shown: Boolean) {
-        amountsInNotificationsFlow.value = shown
-    }
+    fun setAmountsInNotifications(shown: Boolean)
 
-    /** Counts cash withdrawals as spend, or not. */
-    fun setCountCashWithdrawalsAsSpend(counted: Boolean) {
-        countCashFlow.value = counted
-    }
+    /** Counts cash withdrawals as spend, or not. The sums read it at once; no rebuild is needed. */
+    fun setCountCashWithdrawalsAsSpend(counted: Boolean)
 
     /** Marks the setup steps as done, so the app opens on Home from now on. */
-    fun setSetupFinished(finished: Boolean) {
-        setupFinishedFlow.value = finished
-    }
+    fun setSetupFinished(finished: Boolean)
+
+    /** The message about a failed save has been shown. */
+    fun clearSaveFailed()
+
+    /**
+     * Saves the names you go by, with the ledger rebuild they need (decision 41). `suspend` means
+     * it waits for the save; it throws when the save fails, so the screen can say so and keep
+     * what you typed.
+     */
+    suspend fun setSelfNames(names: List<String>)
+
+    /** Saves your own UPI IDs, like [setSelfNames]. Throws when the save fails. */
+    suspend fun setOwnUpiIds(upiIds: List<String>)
 }
 
 /** How long Kanakku can stay in the background before the lock asks again. */
@@ -105,6 +105,3 @@ enum class LockTimeout(val seconds: Int) {
         val Default = OneMinute
     }
 }
-
-/** The Settings board's sample names (invented, from the design's data sheet). */
-private val SampleSelfNames = listOf("NIKHIL MENON", "N MENON")

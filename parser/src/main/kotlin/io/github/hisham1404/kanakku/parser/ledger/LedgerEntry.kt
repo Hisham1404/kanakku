@@ -15,7 +15,8 @@ import java.time.LocalDate
  *
  * @property id the row's id in the app's database.
  * @property rawSmsId the raw SMS the row came from (CLAUDE.md rule 4: keep the evidence). A derived
- *   row shares the SMS of the row it was derived from.
+ *   row shares the SMS of the row it was derived from. Null only for a row you entered by hand, such
+ *   as a cash spend from Quick add ([isManual], decisions 20 and 42), which has no SMS.
  * @property bank the bank or issuer that sent the SMS; null only for rows entered by hand.
  * @property accountId the account the row belongs to, or null when no account matched. Such a row
  *   is kept with the digits its SMS printed, so a rebuild matches it once you add the account.
@@ -33,7 +34,9 @@ import java.time.LocalDate
  *   card side that [deriveCardLeg] makes for a bank credit, and that bank credit.
  * @property derived true for a row Kanakku made itself because no SMS reports that side, such as
  *   the card side of slice's refund sweep (see [deriveCardLeg]).
- * @property excluded true when the row must not count anywhere, such as a duplicate alert.
+ * @property excluded true when the pipeline set the row aside: a sure duplicate alert, or a row kept
+ *   set aside ([LedgerRow.keptAside]). What you said by hand is not in it: whether a row counts is
+ *   [counts], which reads both.
  * @property balancePaise the account balance the SMS printed after this money moved, if any.
  * @property availableLimitPaise the card's available limit the SMS printed after this money
  *   moved, if any. With [balancePaise] it tells two equal payments apart (see [findDuplicate]).
@@ -44,7 +47,7 @@ import java.time.LocalDate
  */
 data class LedgerEntry(
     val id: Long,
-    val rawSmsId: Long,
+    val rawSmsId: Long?,
     val bank: Bank?,
     val accountId: Long?,
     val accountType: AccountType?,
@@ -69,6 +72,14 @@ data class LedgerEntry(
     init {
         require(amountPaise >= 0) { "An amount is never negative; the direction says which way it went" }
     }
+
+    /**
+     * True for a row you entered by hand, which has no SMS: the pipeline never takes it as a
+     * duplicate, as the row a duplicate repeats or as one side of a pair, and a rebuild keeps it as
+     * it is, with what you set on it (decision 42). A property with a getter, like a JavaScript
+     * getter: it is worked out each time from [rawSmsId] and is not stored.
+     */
+    val isManual: Boolean get() = rawSmsId == null
 
     // A companion object holds what belongs to the class rather than to one row, like a static
     // method in a JavaScript class: call it as LedgerEntry.fromParsed(...).

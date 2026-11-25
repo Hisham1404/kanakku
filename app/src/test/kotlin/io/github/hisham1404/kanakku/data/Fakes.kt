@@ -4,6 +4,7 @@ import io.github.hisham1404.kanakku.data.db.AccountCardEntity
 import io.github.hisham1404.kanakku.data.db.AccountDao
 import io.github.hisham1404.kanakku.data.db.AccountEntity
 import io.github.hisham1404.kanakku.data.db.AccountWithCards
+import io.github.hisham1404.kanakku.data.db.CardBillWithDate
 import io.github.hisham1404.kanakku.data.db.CardCycleDao
 import io.github.hisham1404.kanakku.data.db.CardCycleEntity
 import io.github.hisham1404.kanakku.data.db.CategoryDao
@@ -59,6 +60,22 @@ internal class FakeRawMessageDao : RawMessageDao {
 
     override fun observeCountWithStatus(status: ParseStatus) = flowOf(rows.count { it.parseStatus == status })
 
+    override fun observeCountNotKept(status: ParseStatus) = flowOf(rows.count { it.parseStatus == status && !it.kept })
+
+    override suspend fun moveStatus(id: Long, from: ParseStatus, to: ParseStatus): Int {
+        val index = rows.indexOfFirst { it.id == id && it.parseStatus == from }
+        if (index < 0) return 0
+        rows[index] = rows[index].copy(parseStatus = to)
+        return 1
+    }
+
+    override suspend fun markKept(id: Long, status: ParseStatus): Int {
+        val index = rows.indexOfFirst { it.id == id && it.parseStatus == status }
+        if (index < 0) return 0
+        rows[index] = rows[index].copy(kept = true)
+        return 1
+    }
+
     override suspend fun idsWithStatus(status: ParseStatus, limit: Int) =
         rows.filter { it.parseStatus == status }.sortedBy { it.receivedAt }.take(limit).map { it.id }
 
@@ -97,7 +114,7 @@ internal class FakeAccountDao : AccountDao {
 
     override fun observe(id: Long) = flowOf(accounts.firstOrNull { it.id == id }?.let { withCards(it) })
 
-    override suspend fun active() = accounts.filter { !it.archived }.map { withCards(it) }
+    override suspend fun all() = accounts.sortedBy { it.id }.map { withCards(it) }
 
     override suspend fun insert(account: AccountEntity): Long {
         val id = accounts.size + 1L
@@ -143,6 +160,14 @@ internal class FakeCardCycleDao : CardCycleDao {
         val index = cycles.indexOfFirst { it.id == id }
         cycles[index] = cycles[index].copy(paidOn = paidOn)
     }
+
+    /** When each statement's SMS came, by raw message id, for the joined reads below. */
+    val receivedAt = mutableMapOf<Long, Long>()
+
+    override fun observeAllWithDates() = flowOf(cycles.map { CardBillWithDate(it, it.rawMessageId?.let(receivedAt::get)) })
+
+    override suspend fun billsWithDates(accountId: Long) =
+        cycles.filter { it.accountId == accountId }.map { CardBillWithDate(it, it.rawMessageId?.let(receivedAt::get)) }
 }
 
 /** Settings in a map. */
@@ -205,6 +230,9 @@ internal class FakeTransactionDao(private val parse: FakeParseDao) : Transaction
 
     override fun observeWithMessage(id: Long) =
         flowOf(rows.firstOrNull { it.id == id }?.let { row -> TransactionWithMessage(row, row.rawMessageId?.let { parse.messages[it] }) })
+
+    override fun observeAllWithMessages() =
+        flowOf(rows.sortedWith(newestFirst).map { row -> TransactionWithMessage(row, row.rawMessageId?.let { parse.messages[it] }) })
 
     override fun observeBetween(from: LocalDate, until: LocalDate) =
         flowOf(rows.filter { it.txnDate >= from && it.txnDate < until }.sortedWith(newestFirst))
@@ -342,11 +370,11 @@ internal class FakeParseDao(val accountDao: FakeAccountDao = FakeAccountDao()) :
         deleteTransactions(transactions.filter { it.rawMessageId == rawMessageId }.map { it.id })
 
     override suspend fun smsTransactionsSince(since: Long, status: ParseStatus) =
-        transactions.filter { row -> row.rawMessageId?.let { messages[it]?.parseStatus } == status && row.receivedAt >= since }
-            .sortedWith(compareBy({ it.receivedAt }, { it.id }))
+        transactions.filter { row ->
+            row.rawMessageId?.let { messages[it]?.parseStatus } == status && !row.keptAside && row.receivedAt >= since
+        }.sortedWith(compareBy({ it.receivedAt }, { it.id }))
 
-    override suspend fun smsTransactions() =
-        transactions.filter { it.rawMessageId != null }.sortedWith(compareBy({ it.receivedAt }, { it.id }))
+    override suspend fun ledgerRows() = transactions.sortedWith(compareBy({ it.receivedAt }, { it.id }))
 
     override suspend fun transactionsWithIds(ids: List<Long>) = transactions.filter { it.id in ids }.sortedBy { it.id }
 
@@ -467,10 +495,16 @@ internal class FakeLedger(private val clock: () -> Long) {
     /** How many times a ledger rebuild was queued, by the settings or at the end of a parse batch. */
     var rebuildsQueued = 0
 
+    /** Runs each time a rebuild is queued, so a test can check what was saved by then. */
+    var onRebuildQueued: () -> Unit = {}
+
     val accounts = FakeAccountDao()
     val dao = FakeParseDao(accounts)
     val settingsDao = FakeSettingsDao()
-    val settings = SettingsRepository(settingsDao, inTransaction = ::inTransaction, queueRebuildWork = { rebuildsQueued++ })
+    val settings = SettingsRepository(settingsDao, inTransaction = ::inTransaction, queueRebuildWork = {
+        rebuildsQueued++
+        onRebuildQueued()
+    })
     val rules = FakeRuleDao()
     val memory = FakeMerchantMemoryDao()
     val inputs = LedgerInputs(accounts, rules, memory, settings, TEST_DICTIONARY)

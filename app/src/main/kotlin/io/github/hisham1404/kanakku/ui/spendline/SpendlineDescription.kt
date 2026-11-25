@@ -28,6 +28,20 @@ fun spendlineDescription(monthSpend: MonthSpend): String {
     val pace = monthSpend.pace
     val gap = monthSpend.paceAmountPaise
     val previousTotal = monthSpend.previousMonthTotalPaise
+    // A past month you picked (decision 17) is over: "₹54,880 spent in October".
+    if (monthSpend.isPast) {
+        return if (previousTotal == null) {
+            stringResource(R.string.spendline_description_past_alone, spent, monthSpend.monthName)
+        } else {
+            stringResource(
+                R.string.spendline_description_past,
+                spent,
+                monthSpend.monthName,
+                monthSpend.previousMonthName,
+                formatMoney(previousTotal, wholeRupees = true).text,
+            )
+        }
+    }
     if (pace == null || gap == null || previousTotal == null) {
         return stringResource(R.string.spendline_description_alone, spent, today)
     }

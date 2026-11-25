@@ -1,8 +1,16 @@
 package io.github.hisham1404.kanakku.ui.model
 
+import io.github.hisham1404.kanakku.parser.Direction
+import io.github.hisham1404.kanakku.parser.IST
+import io.github.hisham1404.kanakku.parser.categories.Categories
+import io.github.hisham1404.kanakku.parser.ledger.Kind
+import io.github.hisham1404.kanakku.parser.ledger.LedgerEntry
+import io.github.hisham1404.kanakku.parser.ledger.LedgerRow
+import io.github.hisham1404.kanakku.parser.ledger.LeftOut
 import org.junit.Test
 import java.time.LocalDate
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -100,10 +108,34 @@ class UiStateBuildersTest {
 
     @Test
     fun rowsSayCategoryThenAccount() {
+        // The screen joins the two: "Groceries, ICICI ••7302".
         val row = buildTransactionsUiState(transactions, TransactionFilter.All, today).days.first().rows[2]
-        assertEquals("Groceries, ICICI ••7302", row.subtitle)
+        assertEquals(CategoryLabel.Named(category(Categories.GROCERIES)), row.category)
+        assertEquals("ICICI ••7302", row.accountLabel)
         assertEquals(DisplayAmount.Rupees(74_000), row.amount)
         assertTrue(row.needsReview)
+    }
+
+    @Test
+    fun rowsOfAKindWithNoCategoryNameTheirKind() {
+        val rows = buildTransactionsUiState(transactions, TransactionFilter.All, today).days
+            .flatMap { it.rows }
+            .associateBy { it.title }
+        assertEquals(CategoryLabel.Uncategorised, rows.getValue("nimbus.pay@okexample").category)
+        assertEquals(CategoryLabel.Named(category(Categories.FEES)), rows.getValue("SMS alert charges").category)
+        assertEquals(CategoryLabel.OfKind(Kind.INCOME), rows.getValue("Starline Advisory").category)
+        assertEquals(CategoryLabel.OfKind(Kind.SELF_TRANSFER), rows.getValue("To SBI ••2649").category)
+    }
+
+    @Test
+    fun listsLeaveOutRowsTheyMustNotShow() {
+        // Today's Rapido as a sure duplicate the pipeline set aside (decision 40): no list shows it.
+        val withDuplicate = transactions.map {
+            if (it.id == 4L) it.copy(counting = Counting(LeftOut.DUPLICATE, showsInLists = false, spendPaise = 0, leftOutByYouPaise = 0)) else it
+        }
+        val day = buildTransactionsUiState(withDuplicate, TransactionFilter.All, today).days.first()
+        assertEquals(listOf("nimbus.pay@okexample", "SMS alert charges", "Hilltop Stores"), day.rows.map { it.title })
+        assertEquals(207_170L - 16_400, day.spentPaise)
     }
 
     @Test
@@ -125,7 +157,7 @@ class UiStateBuildersTest {
         val rows = buildTransactionsUiState(transactions, TransactionFilter.Spend, today).days.flatMap { it.rows }
         assertTrue(rows.any { it.title == "Myntra refund" && it.amount == DisplayAmount.Rupees(129_900, AmountKind.In) })
         assertTrue(rows.none { it.title == "Figma" || it.title == "Zerodha" })
-        assertEquals(transactions.count { it.countsAsSpend }, rows.size)
+        assertEquals(transactions.count { it.counting.countsInSpend }, rows.size)
     }
 
     @Test
@@ -150,24 +182,24 @@ class UiStateBuildersTest {
 
     @Test
     fun insightsShowsTheTopFiveThenTheRest() {
-        val insights = buildInsightsUiState(transactions, SampleOctoberCumulative, today, showAllCategories = false)
+        val insights = buildInsightsUiState(transactions, Categories.DEFAULT, SampleOctoberCumulative, today, showAllCategories = false)
         assertEquals(
-            listOf(Category.Rent, Category.Groceries, Category.Cash, Category.FoodAndDrinks, Category.Fuel),
-            insights.topCategories.map { it.category },
+            listOf(Categories.RENT, Categories.GROCERIES, Categories.CASH, Categories.FOOD, Categories.FUEL),
+            insights.topCategories.map { it.category?.key },
         )
         assertEquals(3_407_690L, insights.topCategories.sumOf { it.amountPaise })
         assertEquals(10, insights.moreCategories.size)
         assertEquals(976_570L, insights.moreCategoriesPaise)
         // Shopping is ₹2,799 less the ₹1,299 refund; Transport comes before Entertainment at ₹840.
-        assertEquals(CategorySpend(Category.Shopping, 150_000), insights.moreCategories.first())
-        assertEquals(Category.Transport, insights.moreCategories[5].category)
-        assertEquals(Category.Entertainment, insights.moreCategories[6].category)
+        assertEquals(CategorySpend(category(Categories.SHOPPING), 150_000), insights.moreCategories.first())
+        assertEquals(Categories.TRANSPORT, insights.moreCategories[5].category?.key)
+        assertEquals(Categories.ENTERTAINMENT, insights.moreCategories[6].category?.key)
         assertEquals(1_800_000L, insights.largestCategoryPaise)
     }
 
     @Test
     fun insightsListsWhatIsNotCounted() {
-        val insights = buildInsightsUiState(transactions, SampleOctoberCumulative, today, showAllCategories = false)
+        val insights = buildInsightsUiState(transactions, Categories.DEFAULT, SampleOctoberCumulative, today, showAllCategories = false)
         assertEquals(
             listOf(
                 NotCountedTotal(NotCountedKind.Income, 18_500_000),
@@ -179,6 +211,72 @@ class UiStateBuildersTest {
         )
     }
 
+    /**
+     * How [transaction] counts once its account is not added (decision 26), worked out by the
+     * ledger's own rules ([counting]), as the app works it out.
+     */
+    private fun countingWhenNotAdded(transaction: LedgerTransaction): Counting {
+        val entry = LedgerEntry(
+            id = transaction.id,
+            rawSmsId = transaction.id,
+            bank = null,
+            accountId = null,
+            accountType = null,
+            accountDigits = null,
+            amountPaise = transaction.amountPaise ?: 0,
+            direction = Direction.CREDIT,
+            kind = transaction.kind,
+            date = transaction.dateTime.toLocalDate(),
+            receivedAt = transaction.dateTime.atZone(IST).toInstant(),
+        )
+        val row = LedgerRow(entry, transaction.kindReason, kindSure = true, notAdded = true)
+        return counting(row, linked = null, countCashWithdrawals = true)
+    }
+
+    @Test
+    fun notCountedLeavesOutRowsThatCountNowhere() {
+        // Starline Advisory's account is not added (decision 26): its income adds to no sum.
+        val notAdded = transactions.map { if (it.id == 17L) it.copy(counting = countingWhenNotAdded(it)) else it }
+        assertEquals(LeftOut.NOT_ADDED, notAdded.single { it.id == 17L }.counting.leftOut)
+        val insights = buildInsightsUiState(notAdded, Categories.DEFAULT, SampleOctoberCumulative, today, showAllCategories = false)
+        assertEquals(
+            listOf(NotCountedKind.SelfTransfers, NotCountedKind.CardBills, NotCountedKind.Investments),
+            insights.notCounted.map { it.kind },
+        )
+    }
+
+    @Test
+    fun feesAndCashKeepTheSpendActionsAndTheSwitch() {
+        fun detail(id: Long) = buildTransactionDetailUiState(transactions.single { it.id == id }, Categories.DEFAULT)
+        // SMS alert charges (a fee) and the ATM withdrawal.
+        for (id in listOf(2L, 23L)) {
+            val state = detail(id)
+            assertTrue(state.offersSpendActions)
+            assertTrue(state.canChangeCategory)
+            assertEquals(SpendCounting.YourChoice(counted = true), state.counting)
+        }
+        val refund = detail(13)
+        assertFalse(refund.offersSpendActions)
+        assertEquals(SpendCounting.YourChoice(counted = true), refund.counting)
+        assertFalse(detail(16).offersSpendActions)
+        // "Change" offers every category but Cash, which only cash withdrawals take.
+        assertEquals(Categories.DEFAULT.filter { it.key != Categories.CASH }, detail(7).categories)
+    }
+
+    @Test
+    fun theCashSheetOffersItsFiveCategories() {
+        assertEquals(
+            listOf(Categories.FOOD, Categories.TRANSPORT, Categories.GROCERIES, Categories.PEOPLE, Categories.OTHER),
+            cashChips(Categories.DEFAULT).map { it.key },
+        )
+        assertEquals(Categories.FOOD, QuickAddUiState().categoryKey)
+        // A key the list does not have is left out.
+        assertEquals(
+            listOf(Categories.FOOD),
+            cashChips(listOf(category(Categories.FUEL), category(Categories.FOOD))).map { it.key },
+        )
+    }
+
     @Test
     fun categoryBarsScaleFromTheBiggestWithAFloor() {
         // The board: 288 wide for Rent, 140 for Groceries, 48 for Cash, the 40 floor for Fuel.
@@ -187,5 +285,32 @@ class UiStateBuildersTest {
         assertEquals(48, categoryBarWidth(288, 40, 300_000, 1_800_000))
         assertEquals(40, categoryBarWidth(288, 40, 200_000, 1_800_000))
         assertEquals(40, categoryBarWidth(288, 40, 0, 0))
+    }
+
+    @Test
+    fun aBillWithNoDueDateIsDueButNeverOverdue() {
+        // A bill whose SMS gave no due date, on a card with no due day (decision 26).
+        val noDueDate = SampleCards.first().copy(lastBill = LastBill.Due(431_000, dueOn = null))
+
+        val home = buildHomeUiState(transactions, listOf(noDueDate), 6, SampleOctoberCumulative, today).cardBills.single()
+        assertEquals(CardBillStatus.Due(dueOn = null, daysOverdue = null), home.status)
+        assertEquals(DisplayAmount.Rupees(431_000), home.amount)
+
+        val card = buildAccountsUiState(listOf(noDueDate), emptyList(), today).cards.single()
+        assertNull(card.daysOverdue)
+        assertFalse(card.isOverdue)
+    }
+
+    @Test
+    fun noStatementDayAndNoBalanceAreNotMadeUp() {
+        val noStatementDay = SampleCards.first().copy(nextStatementOn = null)
+        val home = buildHomeUiState(transactions, listOf(noStatementDay), 6, SampleOctoberCumulative, today).cardBills.single()
+        assertEquals(CardBillStatus.Unbilled(statementOn = null), home.status)
+        assertNull(buildAccountsUiState(listOf(noStatementDay), emptyList(), today).cards.single().nextStatementOn)
+
+        val noBalance = BankAccount(id = 4, fullName = "Old SBI ••777", balancePaise = null, balanceAsOf = null)
+        val bank = buildAccountsUiState(emptyList(), listOf(noBalance), today).bankAccounts.single()
+        assertNull(bank.balancePaise)
+        assertNull(bank.asOf)
     }
 }

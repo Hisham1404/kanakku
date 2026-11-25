@@ -54,6 +54,13 @@ enum class ParseStatus {
 
     /** An advert from a bank. */
     PROMOTION,
+
+    /**
+     * An unknown message you marked "Not money" (decision 19). It is kept as it came, and no parse
+     * changes it again: only an OTP verdict still deletes it (CLAUDE.md rule 5). The parser never
+     * gives this status; only you do.
+     */
+    NOT_MONEY,
     ;
 
     companion object {
@@ -125,6 +132,7 @@ data class RawMessageEntity(
     @ColumnInfo(name = "parsed_at") val parsedAt: Long? = null,
     @ColumnInfo(name = "save_failures") val saveFailures: Int = 0,
     @ColumnInfo(name = "failure_reason") val failureReason: String? = null,
+    @ColumnInfo(defaultValue = "0") val kept: Boolean = false,
 ) {
     // A data class prints every property in toString(). This one prints no sender or body, so a
     // stray log line cannot leak the SMS.
@@ -212,6 +220,21 @@ interface RawMessageDao {
     /** How many messages have one status, as it changes. */
     @Query("SELECT COUNT(*) FROM raw_messages WHERE parse_status = :status")
     fun observeCountWithStatus(status: ParseStatus): Flow<Int>
+
+    /** How many messages with [status] you have not kept, as they change. */
+    @Query("SELECT COUNT(*) FROM raw_messages WHERE parse_status = :status AND kept = 0")
+    fun observeCountNotKept(status: ParseStatus): Flow<Int>
+
+    /**
+     * Moves message [id] from status [from] to [to], and only from [from], so a message a newer
+     * parser has just read is not marked by a tap on its old state. Returns how many rows changed.
+     */
+    @Query("UPDATE raw_messages SET parse_status = :to WHERE id = :id AND parse_status = :from")
+    suspend fun moveStatus(id: Long, from: ParseStatus, to: ParseStatus): Int
+
+    /** Marks message [id] kept, if it still has [status]. Returns how many rows changed. */
+    @Query("UPDATE raw_messages SET kept = 1 WHERE id = :id AND parse_status = :status")
+    suspend fun markKept(id: Long, status: ParseStatus): Int
 
     /** Ids of up to [limit] messages with one status, oldest first. With [ParseStatus.PENDING] these wait for the parser. */
     @Query("SELECT id FROM raw_messages WHERE parse_status = :status ORDER BY received_at, id LIMIT :limit")

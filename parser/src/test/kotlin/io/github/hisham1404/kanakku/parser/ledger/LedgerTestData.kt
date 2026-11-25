@@ -69,6 +69,12 @@ internal fun txn(
     hints = hints,
 )
 
+/** This entry as a pipeline row with nothing set by hand, for the rules that read rows, such as [spendline]. */
+internal fun LedgerEntry.asRow(): LedgerRow = LedgerRow(this, kindReason = "", kindSure = true)
+
+/** These entries as pipeline rows with nothing set by hand (see [asRow]). */
+internal fun List<LedgerEntry>.asRows(): List<LedgerRow> = map { it.asRow() }
+
 /** A ledger row in [account] with only the fields a test cares about. The amount defaults to ₹500. */
 internal fun entry(
     id: Long,

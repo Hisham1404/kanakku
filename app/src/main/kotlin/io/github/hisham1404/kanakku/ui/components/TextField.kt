@@ -3,6 +3,7 @@ package io.github.hisham1404.kanakku.ui.components
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.material3.OutlinedTextField
@@ -23,6 +24,9 @@ import io.github.hisham1404.kanakku.ui.theme.KanakkuType
  *
  * It is stateless like the other components: the screen holds [value] and gets every change
  * through [onValueChange], the way a controlled input works in React.
+ *
+ * @param keyboardActions what the keyboard's action key does, such as adding what was typed.
+ * @param supportingText a short hint under the box in ink-2, such as "3 to 6 digits".
  */
 @Composable
 fun KanakkuTextField(
@@ -32,6 +36,8 @@ fun KanakkuTextField(
     modifier: Modifier = Modifier,
     singleLine: Boolean = true,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
+    supportingText: String? = null,
 ) {
     val colors = KanakkuTheme.colors
     OutlinedTextField(
@@ -41,7 +47,10 @@ fun KanakkuTextField(
         modifier = modifier.fillMaxWidth(),
         textStyle = KanakkuType.body,
         label = { Text(text = label) },
+        // `?.let` gives the slot a composable only when there is a hint, like optional chaining.
+        supportingText = supportingText?.let { hint -> { Text(text = hint, style = KanakkuType.caption) } },
         keyboardOptions = keyboardOptions,
+        keyboardActions = keyboardActions,
         singleLine = singleLine,
         shape = KanakkuShapes.field,
         colors = OutlinedTextFieldDefaults.colors(
@@ -58,6 +67,8 @@ fun KanakkuTextField(
             unfocusedBorderColor = colors.ink3,
             focusedLabelColor = colors.ink,
             unfocusedLabelColor = colors.ink2,
+            focusedSupportingTextColor = colors.ink2,
+            unfocusedSupportingTextColor = colors.ink2,
         ),
     )
 }

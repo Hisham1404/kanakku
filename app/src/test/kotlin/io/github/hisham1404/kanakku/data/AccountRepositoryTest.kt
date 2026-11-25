@@ -1,9 +1,12 @@
 package io.github.hisham1404.kanakku.data
 
+import io.github.hisham1404.kanakku.data.db.CardCycleEntity
 import io.github.hisham1404.kanakku.parser.Bank
+import io.github.hisham1404.kanakku.parser.IST
 import io.github.hisham1404.kanakku.parser.ledger.AccountType
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
+import java.time.LocalDate
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
@@ -17,9 +20,10 @@ class AccountRepositoryTest {
     private var failCardChange = false
     private var rebuildsQueued = 0
     private val settings = SettingsRepository(settingsDao, inTransaction = ::inTransaction, queueRebuildWork = { rebuildsQueued++ })
+    private val cycles = FakeCardCycleDao()
     private val repository = AccountRepository(
         accounts = accountDao,
-        cardCycles = FakeCardCycleDao(),
+        cardCycles = cycles,
         settings = settings,
         now = { 7L },
         afterCardChange = {
@@ -112,5 +116,26 @@ class AccountRepositoryTest {
 
         assertEquals("slice card", accountDao.accounts.single { it.id == id }.name)
         assertEquals(1, cardChanges)
+    }
+
+    @Test
+    fun `Mark paid marks the card's latest bill paid today, and Undo takes the mark off`() = runTest {
+        val today = LocalDate.of(2026, 11, 20)
+        val card = repository.add("ICICI card", AccountType.CREDIT_CARD, Bank.ICICI, digits = "4001", statementDay = 3)
+        assertFalse(repository.setLastBillPaid(card, paid = true, today = today), "The card has no bill yet")
+
+        // October's bill and November's, each with the day its SMS came.
+        for ((id, month) in listOf(1L to 10, 2L to 11)) {
+            cycles.cycles += CardCycleEntity(
+                id = id, accountId = card, statementDate = null, totalDuePaise = 500_000, minDuePaise = null,
+                dueDate = LocalDate.of(2026, month, 25), rawMessageId = 40 + id,
+            )
+            cycles.receivedAt[40 + id] = LocalDate.of(2026, month, 5).atTime(10, 0).atZone(IST).toInstant().toEpochMilli()
+        }
+
+        assertTrue(repository.setLastBillPaid(card, paid = true, today = today))
+        assertEquals(listOf(null, today), cycles.cycles.map { it.paidOn })
+        assertTrue(repository.setLastBillPaid(card, paid = false, today = today))
+        assertEquals(listOf<LocalDate?>(null, null), cycles.cycles.map { it.paidOn })
     }
 }

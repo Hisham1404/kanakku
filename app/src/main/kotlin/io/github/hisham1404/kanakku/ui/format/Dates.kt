@@ -3,12 +3,14 @@ package io.github.hisham1404.kanakku.ui.format
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
+import java.time.YearMonth
 
 // Plain Kotlin with no Android or Compose imports, so it runs in fast JVM unit tests.
 // Dates are written out by hand, in English and the Indian way (the day before the month):
 // "Sat, 21 Nov", "8:42 pm". java.time's own formatters can word things differently from one
 // Java version to the next, and the phone and the unit tests run different ones.
-// Dates in another year are not marked yet: the screens show one month at a time.
+// Days in another year are not marked: the screens show one month at a time, and a month in
+// another year says its year ([monthLabel]).
 
 private val MonthNames = listOf(
     "January", "February", "March", "April", "May", "June",
@@ -19,6 +21,15 @@ private val DayNames = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 
 /** The month's full name: "November". */
 fun monthName(date: LocalDate): String = MonthNames[date.monthValue - 1]
+
+/**
+ * A month as the month picker and the headings name it: "November" in the year [today] falls in,
+ * "December 2025" in any other year.
+ */
+fun monthLabel(month: YearMonth, today: LocalDate): String {
+    val name = MonthNames[month.monthValue - 1]
+    return if (month.year == today.year) name else "$name ${month.year}"
+}
 
 /** The month's short name: "Nov". */
 fun monthShortName(date: LocalDate): String = monthName(date).take(3)

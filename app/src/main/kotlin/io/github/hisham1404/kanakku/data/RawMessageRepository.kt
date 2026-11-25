@@ -164,6 +164,25 @@ class RawMessageRepository(
     /** How many messages wait in the unknown queue, as it changes. */
     fun unknownCount(): Flow<Int> = dao.observeCountWithStatus(ParseStatus.UNKNOWN)
 
+    /** How many stored messages have [status], as it changes. */
+    fun countWithStatus(status: ParseStatus): Flow<Int> = dao.observeCountWithStatus(status)
+
+    /** How many unknown messages still wait for "Not money" or "Keep": the ones you have not kept. */
+    fun unknownWaitingCount(): Flow<Int> = dao.observeCountNotKept(ParseStatus.UNKNOWN)
+
+    /**
+     * You said unknown message [id] holds no money (decision 19). It leaves the queue with status
+     * NOT_MONEY and is kept, as it came. A message that is no longer unknown is left as it is.
+     */
+    suspend fun markNotMoney(id: Long) {
+        dao.moveStatus(id, from = ParseStatus.UNKNOWN, to = ParseStatus.NOT_MONEY)
+    }
+
+    /** You kept unknown message [id] for a future template: it stays in the queue and stops asking. */
+    suspend fun keep(id: Long) {
+        dao.markKept(id, ParseStatus.UNKNOWN)
+    }
+
     /** One stored message as it changes, for showing the original SMS. */
     fun message(id: Long): Flow<RawMessageEntity?> = dao.observe(id)
 

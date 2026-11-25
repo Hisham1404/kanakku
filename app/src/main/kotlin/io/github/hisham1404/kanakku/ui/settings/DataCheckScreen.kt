@@ -114,6 +114,7 @@ private fun statusLabel(status: ParseStatus): String = stringResource(
         ParseStatus.DECLINED -> R.string.data_check_status_declined
         ParseStatus.UNKNOWN -> R.string.data_check_status_unknown
         ParseStatus.PROMOTION -> R.string.data_check_status_promotion
+        ParseStatus.NOT_MONEY -> R.string.data_check_status_not_money
     },
 )
 

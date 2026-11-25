@@ -17,4 +17,7 @@ data class UnknownMessage(
     val receivedAt: LocalDateTime,
     val body: String,
     val kept: Boolean = false,
-)
+) {
+    // Like RawMessageEntity, it prints no sender or body, so a stray log line cannot leak the SMS.
+    override fun toString() = "UnknownMessage(id=$id, kept=$kept)"
+}

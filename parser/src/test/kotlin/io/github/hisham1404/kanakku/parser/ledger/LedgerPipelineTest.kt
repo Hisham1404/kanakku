@@ -15,6 +15,7 @@ import io.github.hisham1404.kanakku.parser.ledger.TestAccounts.SLICE_SAVINGS
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
+import java.time.YearMonth
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -184,11 +185,13 @@ class LedgerPipelineTest {
         assertEquals(listOf(3L, 1L), rebuilt.map { it.entry.id })
         assertEquals(listOf(false, true), rebuilt.map { it.entry.excluded })
 
-        // A newer row you counted by hand stays counted, so the older SMS counts too.
+        // A newer row you counted by hand is the original all the same, so the money still counts
+        // once, as it does after a rebuild (decision 37).
         val counted = collect.copy(byHand = ByHand(counted = true))
-        val alone = pipeline.add(sms(1, Bank.SBI, "19:30", sbiCredit), listOf(counted), 3, 4)
-        assertNull(alone.duplicate)
-        assertFalse(alone.row.entry.excluded)
+        val late = pipeline.add(sms(1, Bank.SBI, "19:30", sbiCredit), listOf(counted), 3, 4)
+        assertEquals(1L, late.duplicate?.originalId)
+        assertTrue(late.row.entry.excluded)
+        assertFalse(counts(late.row))
     }
 
     @Test
@@ -211,6 +214,78 @@ class LedgerPipelineTest {
         assertEquals(1L, aside.duplicate?.originalId)
         assertTrue(rebuilt.removedIds.isEmpty())
         assertEquals(rebuilt, pipeline.rebuild(transactions, rebuilt.rows, nextId = 5), "Rebuilt again, nothing changes")
+    }
+
+    // Decision 37: the rows that count are the same right after an edit and after the rebuild it queues.
+
+    /** The collect alert stored first and counting, and the credit alert of a minute before it stored late and set aside. */
+    private fun latePair(): Pair<LedgerRow, LedgerRow> {
+        val collect = pipeline.add(sms(2, Bank.SBI, "19:31", sbiCollect), emptyList(), 1, 2).row
+        val update = pipeline.add(sms(1, Bank.SBI, "19:30", sbiCredit), listOf(collect), 3, 4)
+        return update.row to update.changed.single()
+    }
+
+    private val latePairMessages = listOf(sms(1, Bank.SBI, "19:30", sbiCredit), sms(2, Bank.SBI, "19:31", sbiCollect))
+
+    @Test
+    fun `not counting the older SMS set aside late changes only that row, after the rebuild too`() {
+        val (older, newer) = latePair()
+        val notCounted = pipeline.refresh(older.copy(byHand = ByHand(counted = false)))
+
+        val rebuilt = pipeline.rebuild(latePairMessages, listOf(notCounted, newer), nextId = 5).rows
+
+        val stillCounts = rebuilt.single { it.entry.id == newer.entry.id }
+        assertFalse(stillCounts.entry.excluded, "The newer row still counts")
+        val aside = rebuilt.single { it.entry.id == older.entry.id }
+        assertTrue(aside.entry.excluded)
+        assertEquals(newer.entry.id, aside.duplicate?.originalId, "The pair keeps its direction")
+        assertEquals(ByHand(counted = false), aside.byHand)
+        assertEquals(listOf(notCounted, newer), listOf(aside, stillCounts), "As right after the edit")
+        assertEquals(listOf(false, true), listOf(counts(aside), counts(stillCounts)))
+    }
+
+    @Test
+    fun `counting the older SMS set aside late keeps its duplicate record, and both rows count, after the rebuild too`() {
+        val (older, newer) = latePair()
+        val counted = pipeline.refresh(older.copy(byHand = ByHand(counted = true)))
+
+        val rebuilt = pipeline.rebuild(latePairMessages, listOf(counted, newer), nextId = 5).rows
+
+        val original = rebuilt.single { it.entry.id == newer.entry.id }
+        assertFalse(original.entry.excluded, "Its original keeps counting")
+        val yours = rebuilt.single { it.entry.id == older.entry.id }
+        assertEquals(DuplicateMatch(newer.entry.id, "The same reference, amount and day as a later alert"), yours.duplicate)
+        assertEquals(ByHand(counted = true), yours.byHand)
+        assertEquals(listOf(counted, newer), listOf(yours, original), "As right after the edit")
+        assertEquals(listOf(true, true), listOf(counts(yours), counts(original)))
+    }
+
+    // Decision 38: a row kept set aside.
+
+    @Test
+    fun `a row kept set aside stays set aside after you change its category, even one you had counted`() {
+        val row = pipeline.add(sms(1, Bank.ICICI, "10:00", toKavya), emptyList(), 1, 2).row
+        val aside = pipeline.setAside(row.copy(byHand = ByHand(counted = true)))
+
+        val filed = pipeline.refresh(aside.copy(byHand = aside.byHand.copy(categoryKey = Categories.GIFTS)))
+
+        assertTrue(filed.entry.excluded, "It still counts nowhere")
+        assertTrue(filed.review.isEmpty())
+        assertTrue(filed.keptAside)
+        assertFalse(counts(filed))
+        assertEquals(Categories.GIFTS, filed.category?.categoryKey)
+    }
+
+    @Test
+    fun `a row kept set aside is never the original of a new alert, even when the app passes it in`() {
+        val first = pipeline.add(sms(1, Bank.SBI, "19:30", sbiCredit), emptyList(), 1, 2).row
+        val aside = pipeline.setAside(first.copy(byHand = ByHand(note = "From Kavya Reddy")))
+
+        val update = pipeline.add(sms(2, Bank.SBI, "19:40", sbiCredit), listOf(aside), 3, 4)
+
+        assertNull(update.duplicate)
+        assertFalse(update.row.entry.excluded, "It repeats no row that counts")
+        assertTrue(update.changed.isEmpty(), "The row kept aside is not filled in")
     }
 
     @Test
@@ -348,22 +423,26 @@ class LedgerPipelineTest {
     }
 
     @Test
-    fun `counted by hand skips the duplicate check, and not counted sets the row aside`() {
+    fun `whether you counted a row changes only whether it counts, not its duplicate record`() {
         val first = pipeline.add(sms(1, Bank.SLICE, "10:00", cardCharge), emptyList(), 1, 2).row
         val second = sms(2, Bank.SLICE, "10:03", cardCharge)
-        assertEquals(false, pipeline.add(second, listOf(first), 3, 4).duplicate?.sure, "A possible duplicate when nothing is set")
+        val plain = pipeline.add(second, listOf(first), 3, 4)
+        assertEquals(false, plain.duplicate?.sure, "A possible duplicate when nothing is set")
 
         val counted = pipeline.add(second, listOf(first), 3, 4, ByHand(counted = true))
-        assertNull(counted.duplicate)
-        assertNull(counted.row.duplicate)
+        assertEquals(plain.row.duplicate, counted.row.duplicate, "It keeps its duplicate record")
         assertFalse(counted.row.entry.excluded)
+        assertTrue(counts(counted.row))
+        assertFalse(ReviewReason.POSSIBLE_DUPLICATE in counted.row.review, "Answered")
 
         val notCounted = pipeline.add(second, listOf(first), 3, 4, ByHand(counted = false))
-        assertTrue(notCounted.row.entry.excluded)
-        assertEquals(1L, notCounted.row.duplicate?.originalId)
+        assertEquals(plain.row.duplicate, notCounted.row.duplicate)
+        assertFalse(notCounted.row.entry.excluded, "The pipeline did not set it aside; you left it out")
+        assertFalse(counts(notCounted.row))
+        assertTrue(notCounted.row.review.isEmpty())
 
         val alone = pipeline.add(sms(5, Bank.ICICI, "11:00", toKavya), emptyList(), 5, 6, ByHand(counted = false))
-        assertTrue(alone.row.entry.excluded, "Not counted, though it repeats nothing")
+        assertFalse(counts(alone.row), "Not counted, though it repeats nothing")
     }
 
     @Test
@@ -437,7 +516,9 @@ class LedgerPipelineTest {
         assertEquals("You set this", investment.kindReason)
         assertNull(investment.category)
 
-        assertTrue(pipeline.refresh(row.copy(byHand = ByHand(counted = false))).entry.excluded)
+        val leftOut = pipeline.refresh(row.copy(byHand = ByHand(counted = false)))
+        assertFalse(counts(leftOut))
+        assertEquals(row.entry, leftOut.entry, "Only whether it counts changes")
     }
 
     @Test
@@ -484,7 +565,7 @@ class LedgerPipelineTest {
         assertTrue(ReviewReason.POSSIBLE_DUPLICATE in second.review)
         assertFalse(ReviewReason.POSSIBLE_DUPLICATE in first.review)
         assertFalse(ReviewReason.POSSIBLE_DUPLICATE in pipeline.refresh(second.copy(byHand = ByHand(counted = true))).review)
-        assertTrue(pipeline.refresh(second.copy(byHand = ByHand(counted = false))).review.isEmpty(), "Set aside, so nothing to ask")
+        assertTrue(pipeline.refresh(second.copy(byHand = ByHand(counted = false))).review.isEmpty(), "Left out, so nothing to ask")
     }
 
     @Test
@@ -722,5 +803,209 @@ class LedgerPipelineTest {
         val rebuilt = LedgerPipeline(context, FIRST_RUN_CATEGORISER, historyBefore = TEST_DAY).rebuild(all).rows
         assertEquals(plain.map { if (it.entry.date.isBefore(TEST_DAY)) it.copy(review = emptySet()) else it }, rebuilt)
         assertTrue(rebuilt.any { it.needsReview }, "Rows from the cut-off day on still wait")
+    }
+
+    // Decision 39: linking a row frees the row it was linked to before.
+
+    @Test
+    fun `freed takes a row off its other side, so the rules may pair it again, and keeps the rest of what you set`() {
+        val credit = pipeline.add(sms(1, Bank.SBI, "10:05", sbiFromRohan), emptyList(), 1, 2).row
+        val paired = pipeline.add(sms(2, Bank.ICICI, "10:20", iciciToRohan), listOf(credit), 3, 4).changed.single()
+        assertEquals(3L, paired.entry.linkedId)
+
+        val freed = pipeline.freed(paired.copy(byHand = ByHand(link = HandLink.LinkedTo(3), note = "Rent share")))
+
+        assertNull(freed.entry.linkedId)
+        assertNull(freed.link)
+        assertNull(freed.byHand.link, "Cleared to nothing, not Unlinked: you never said it has no other side")
+        assertEquals("Rent share", freed.byHand.note)
+        val again = pipeline.add(sms(3, Bank.ICICI, "10:25", iciciToRohan), listOf(freed), 5, 6)
+        assertEquals(1L, again.pair?.match?.id, "The rules may pair it again")
+    }
+
+    // Decision 42: rows you entered by hand.
+
+    /** A row you entered that looks just like [row], which the pipeline made from an SMS. */
+    private fun typedLike(row: LedgerRow) = row.copy(entry = row.entry.copy(rawSmsId = null))
+
+    @Test
+    fun `cashSpend makes a spend in the cash account with your category and no SMS, and it counts`() {
+        val cash = pipeline.cashSpend(id = 1, amountPaise = 15_000, date = TEST_DAY, enteredAt = at("13:30"), categoryKey = Categories.FOOD)
+
+        assertNull(cash.entry.rawSmsId)
+        assertTrue(cash.entry.isManual)
+        assertEquals(TestAccounts.CASH.id, cash.entry.accountId)
+        assertEquals(AccountType.CASH, cash.entry.accountType)
+        assertEquals(Kind.SPEND, cash.entry.kind)
+        assertEquals(Direction.DEBIT, cash.entry.direction)
+        assertEquals(15_000L, cash.entry.amountPaise)
+        assertEquals(TEST_DAY, cash.entry.date)
+        assertEquals(Categories.FOOD, cash.category?.categoryKey)
+        assertEquals(CategoryLayer.MANUAL, cash.category?.layer)
+        assertTrue(cash.review.isEmpty())
+        assertEquals(15_000L, spendPaise(cash, null, countCashWithdrawals = false), "Cash you spent counts, whatever the cash switch says")
+        assertFailsWith<IllegalArgumentException> { pipeline.cashSpend(2, 0, TEST_DAY, at("13:30"), Categories.FOOD) }
+    }
+
+    @Test
+    fun `cashSpend puts the spend in the cash account you have not archived`() {
+        val oldCash = Account(9, "Old cash", null, AccountType.CASH, archived = true)
+        val withOldCash = LedgerPipeline(context.copy(accounts = context.accounts + oldCash), FIRST_RUN_CATEGORISER)
+        val cash = withOldCash.cashSpend(1, 15_000, TEST_DAY, at("13:30"), Categories.FOOD)
+        assertEquals(TestAccounts.CASH.id, cash.entry.accountId)
+        assertTrue(counts(cash))
+    }
+
+    @Test
+    fun `an SMS never takes a row you entered as its duplicate, its original or its other side`() {
+        val credit = typedLike(pipeline.add(sms(1, Bank.SBI, "19:30", sbiCredit), emptyList(), 1, 2).row)
+        val collect = pipeline.add(sms(2, Bank.SBI, "19:31", sbiCollect), listOf(credit), 3, 4)
+        assertNull(collect.duplicate, "No SMS repeats a row you entered")
+        assertFalse(collect.row.entry.excluded)
+        assertTrue(collect.changed.isEmpty(), "Nothing fills in a row you entered")
+
+        val laterCollect = typedLike(pipeline.add(sms(2, Bank.SBI, "19:31", sbiCollect), emptyList(), 1, 2).row)
+        val lateCredit = pipeline.add(sms(1, Bank.SBI, "19:30", sbiCredit), listOf(laterCollect), 3, 4)
+        assertNull(lateCredit.duplicate, "A row you entered is never the original of an SMS stored late")
+        assertFalse(lateCredit.row.entry.excluded)
+
+        val fromRohan = typedLike(pipeline.add(sms(1, Bank.SBI, "10:05", sbiFromRohan), emptyList(), 1, 2).row)
+        val toRohan = pipeline.add(sms(2, Bank.ICICI, "10:20", iciciToRohan), listOf(fromRohan), 3, 4)
+        assertNull(toRohan.pair, "A row you entered is no pair side")
+        assertNull(toRohan.row.entry.linkedId)
+        assertTrue(toRohan.changed.isEmpty())
+    }
+
+    @Test
+    fun `a rebuild keeps a row you entered as it is, with what you set on it, linked only where you linked it`() {
+        val first = pipeline.rebuild(messages).rows
+        val kavya = first.single { it.entry.rawSmsId == 8L }
+        val cash = pipeline.cashSpend(100, 45_000, TEST_DAY, at("13:10"), Categories.GIFTS)
+        // You linked the cash to the payment to Kavya Verma, and wrote a note on it.
+        val yours = pipeline.refresh(
+            cash.copy(byHand = cash.byHand.copy(link = HandLink.LinkedTo(kavya.entry.id), note = "Gift for Kavya Verma, half in cash")),
+        )
+        val old = first.map { if (it.entry.id == kavya.entry.id) it.copy(byHand = ByHand(link = HandLink.LinkedTo(100))) else it } + yours
+
+        val rebuilt = pipeline.rebuild(messages.reversed(), old, nextId = 101)
+
+        assertTrue(rebuilt.removedIds.isEmpty())
+        assertEquals(yours, rebuilt.rows.single { it.entry.id == 100L }, "Kept as it is")
+        assertEquals(kavya.entry.id, yours.entry.linkedId)
+        assertEquals(100L, rebuilt.rows.single { it.entry.id == kavya.entry.id }.entry.linkedId)
+        assertEquals(rebuilt.rows, pipeline.rebuild(messages, rebuilt.rows, nextId = 101).rows, "Rebuilt again, nothing changes")
+    }
+
+    @Test
+    fun `a rebuild drops your link from a row you entered to a row no SMS makes any more, and keeps the row`() {
+        val first = pipeline.rebuild(listOf(messages[0], messages[7])).rows
+        val kavya = first.single { it.entry.rawSmsId == 8L }
+        val cash = pipeline.cashSpend(100, 45_000, TEST_DAY, at("13:10"), Categories.GIFTS)
+        val yours = pipeline.refresh(cash.copy(byHand = cash.byHand.copy(link = HandLink.LinkedTo(kavya.entry.id))))
+        val old = first.map { if (it.entry.id == kavya.entry.id) it.copy(byHand = ByHand(link = HandLink.LinkedTo(100))) else it } + yours
+
+        // SMS 8 is no longer a transaction, as after a parser change.
+        val rebuilt = pipeline.rebuild(listOf(messages[0]), old, nextId = 101)
+
+        assertEquals(setOf(kavya.entry.id), rebuilt.removedIds, "With its link gone, nothing you set is left on it")
+        assertEquals(cash, rebuilt.rows.single { it.entry.id == 100L }, "The row you entered stays, as you entered it")
+    }
+
+    @Test
+    fun `a rebuild of rows you entered alone keeps every one`() {
+        val lunch = pipeline.cashSpend(1, 15_000, TEST_DAY, at("13:30"), Categories.FOOD)
+        val auto = pipeline.cashSpend(2, 6_000, TEST_DAY, at("18:00"), Categories.TRANSPORT)
+
+        val rebuilt = pipeline.rebuild(emptyList(), listOf(lunch, auto), nextId = 3)
+
+        assertEquals(listOf(lunch, auto), rebuilt.rows)
+        assertTrue(rebuilt.removedIds.isEmpty())
+    }
+
+    // Decision 26: cards and accounts you have not added, or archived.
+
+    /** ₹250 by UPI to Mango Mart from an ICICI account ending 1234, which is none of the test accounts. */
+    private val fromAccountNotAdded = txn(digits = "1234", amountPaise = 25_000, counterparty = "MANGO MART", vpa = "mangomart@okexample")
+
+    @Test
+    fun `a message naming digits that are none of your accounts is kept, counts nowhere and says why, until you add the account`() {
+        val unknown = pipeline.add(sms(1, Bank.ICICI, "10:00", fromAccountNotAdded), emptyList(), 1, 2).row
+        assertNull(unknown.entry.accountId, "No account of yours has these digits")
+        assertEquals("1234", unknown.entry.accountDigits, "The digits the SMS names are kept")
+        assertTrue(unknown.notAdded)
+        assertEquals(LeftOut.NOT_ADDED, leftOut(unknown))
+        assertEquals("Card or account not added", leftOut(unknown)?.reason)
+        assertTrue(showsInLists(unknown), "Shown muted, with the reason")
+        assertTrue(unknown.review.isEmpty(), "Nothing to ask about a row that counts nowhere")
+        assertEquals(0L, spendPaise(unknown, null, countCashWithdrawals = true))
+
+        val noDigits = pipeline.add(sms(2, Bank.SBI, "19:31", sbiCollect), listOf(unknown), 3, 4).row
+        assertEquals(TestAccounts.SBI_SAVINGS.id, noDigits.entry.accountId)
+        assertFalse(noDigits.notAdded, "A message that names no digits counts as before")
+        assertTrue(counts(noDigits))
+
+        // You add the account, and the rebuild that change asks for counts the row, with its id and what you set.
+        val messages = listOf(sms(1, Bank.ICICI, "10:00", fromAccountNotAdded), sms(2, Bank.SBI, "19:31", sbiCollect))
+        val old = listOf(unknown.copy(byHand = ByHand(note = "Groceries with Meera Nair")), noDigits)
+        val salary = Account(8, "ICICI salary", Bank.ICICI, AccountType.BANK_ACCOUNT, "1234")
+        val withSalary = LedgerPipeline(context.copy(accounts = context.accounts + salary), FIRST_RUN_CATEGORISER)
+        val rebuilt = withSalary.rebuild(messages, old, nextId = 5)
+        val back = rebuilt.rows.single { it.entry.rawSmsId == 1L }
+        assertEquals(unknown.entry.id, back.entry.id)
+        assertEquals(salary.id, back.entry.accountId)
+        assertFalse(back.notAdded)
+        assertTrue(counts(back))
+        assertEquals(fromAccountNotAdded.amountPaise, spendPaise(back, null, countCashWithdrawals = true))
+        assertEquals("Groceries with Meera Nair", back.byHand.note)
+    }
+
+    @Test
+    fun `archiving a card keeps its rows and the card side Kanakku made, with what you set, counted nowhere, and restoring it counts them again`() {
+        val first = pipeline.rebuild(messages)
+        val bank = first.rows.single { it.entry.rawSmsId == 1L && !it.entry.derived }
+        val card = first.rows.single { it.entry.derived }
+        val charge = first.rows.single { it.entry.rawSmsId == 6L }
+        val again = first.rows.single { it.entry.rawSmsId == 7L }
+        val old = first.rows.map { row ->
+            when (row.entry.id) {
+                card.entry.id -> row.copy(byHand = ByHand(note = "slice refund sweep"))
+                charge.entry.id -> row.copy(byHand = ByHand(categoryKey = Categories.SHOPPING))
+                else -> row
+            }
+        }
+        val archivedCard = LedgerContext(
+            TestAccounts.ALL.map { if (it == SLICE_CARD) it.copy(archived = true) else it },
+            selfNames = context.selfNames,
+        )
+
+        val archived = LedgerPipeline(archivedCard, FIRST_RUN_CATEGORISER).rebuild(messages, old, nextId = 20)
+
+        assertTrue(archived.removedIds.isEmpty(), "Nothing is deleted")
+        for (before in old) {
+            val after = archived.rows.single { it.entry.id == before.entry.id }
+            assertEquals(before.entry.accountId, after.entry.accountId, "Every row keeps its account")
+            assertEquals(before.byHand, after.byHand, "and what you set on it")
+        }
+        val onCard = archived.rows.filter { it.entry.accountId == SLICE_CARD.id }
+        assertEquals(setOf(card.entry.id, charge.entry.id, again.entry.id), onCard.map { it.entry.id }.toSet())
+        for (row in onCard) {
+            assertEquals(LeftOut.NOT_ADDED, leftOut(row), "Row ${row.entry.id} counts nowhere")
+            assertTrue(row.review.isEmpty(), "Row ${row.entry.id} asks nothing")
+        }
+        val cardSide = archived.rows.single { it.entry.id == card.entry.id }
+        assertTrue(cardSide.entry.derived, "The card side is still made")
+        assertEquals(card.entry.id, archived.rows.single { it.entry.id == bank.entry.id }.entry.linkedId)
+        val november = YearMonth.of(2026, 11)
+        assertEquals(
+            spendline(november, first.rows).totalPaise - 2 * cardCharge.amountPaise,
+            spendline(november, archived.rows).totalPaise,
+            "The two card charges are out of spend",
+        )
+
+        // Restored, the ledger is what it was before you archived the card.
+        val restored = pipeline.rebuild(messages, archived.rows, nextId = 20)
+        assertTrue(restored.removedIds.isEmpty())
+        assertEquals(pipeline.rebuild(messages, old, nextId = 20).rows, restored.rows)
+        assertTrue(restored.rows.filter { it.entry.accountId == SLICE_CARD.id }.none { it.notAdded })
     }
 }

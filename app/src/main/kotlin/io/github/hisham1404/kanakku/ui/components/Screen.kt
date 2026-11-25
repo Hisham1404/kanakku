@@ -50,6 +50,7 @@ import io.github.hisham1404.kanakku.ui.theme.KanakkuType
  * [bottomBar] ([KanakkuBottomNav]) pads itself above the gesture area. [content] gets
  * [PaddingValues] for the space the bars take: pass them to a list's `contentPadding` so the
  * list scrolls under the bars, or use `Modifier.padding(it)` on a screen that does not scroll.
+ * [snackbarHost] shows a short message above the bottom bar: pass a [KanakkuSnackbarHost].
  *
  * A slot is a parameter that takes a composable, like `children` or a named slot in a web
  * component: the caller decides what goes there.
@@ -59,6 +60,7 @@ fun KanakkuScreen(
     modifier: Modifier = Modifier,
     topBar: @Composable () -> Unit = {},
     bottomBar: @Composable () -> Unit = {},
+    snackbarHost: @Composable () -> Unit = {},
     content: @Composable (PaddingValues) -> Unit,
 ) {
     val colors = KanakkuTheme.colors
@@ -73,6 +75,7 @@ fun KanakkuScreen(
             }
         },
         bottomBar = bottomBar,
+        snackbarHost = snackbarHost,
         containerColor = colors.page,
         contentColor = colors.ink,
         contentWindowInsets = WindowInsets.safeDrawing,

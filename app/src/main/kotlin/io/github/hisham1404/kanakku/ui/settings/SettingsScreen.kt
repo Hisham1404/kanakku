@@ -14,10 +14,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.RadioButtonDefaults
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -41,8 +39,12 @@ import io.github.hisham1404.kanakku.ui.components.KanakkuBottomSheet
 import io.github.hisham1404.kanakku.ui.components.KanakkuListRow
 import io.github.hisham1404.kanakku.ui.components.KanakkuScreen
 import io.github.hisham1404.kanakku.ui.components.KanakkuScreenPreviews
+import io.github.hisham1404.kanakku.ui.components.KanakkuSnackbarHost
+import io.github.hisham1404.kanakku.ui.components.LoadingState
 import io.github.hisham1404.kanakku.ui.components.PushedTopBar
+import io.github.hisham1404.kanakku.ui.components.RadioRow
 import io.github.hisham1404.kanakku.ui.components.RowText
+import io.github.hisham1404.kanakku.ui.components.SaveFailedMessage
 import io.github.hisham1404.kanakku.ui.components.SectionHeading
 import io.github.hisham1404.kanakku.ui.components.SheetTitle
 import io.github.hisham1404.kanakku.ui.components.SwitchRow
@@ -63,18 +65,25 @@ import io.github.hisham1404.kanakku.ui.theme.KanakkuType
 /**
  * Settings as the navigation shows it. Turning the app lock on asks for your fingerprint first,
  * so the lock only goes on once it is known to work. Rows whose screens are not built yet say so
- * in a short message at the bottom of the screen.
+ * in a short message at the bottom of the screen, and so does a switch that could not be saved
+ * (decision 41).
  */
 @Composable
 fun SettingsRoute(
     viewModel: SettingsViewModel,
     onBack: () -> Unit,
+    onOpenYou: () -> Unit,
+    onOpenAccountsAndCards: () -> Unit,
     onOpenUnknownMessages: () -> Unit,
     onOpenDataCheck: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     // Turns the ViewModel's StateFlow into Compose state: the screen redraws when it changes.
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val saveFailed by viewModel.saveFailed.collectAsStateWithLifecycle()
+    // The queue of short messages at the bottom; remember keeps it between redraws.
+    val snackbarHostState = remember { SnackbarHostState() }
+    SaveFailedMessage(saveFailed, snackbarHostState, onShown = viewModel::clearSaveFailed)
     // .current reads the Android context this screen runs in (a CompositionLocal, like React context).
     val context = LocalContext.current
     val lockMethod = rememberLockMethod()
@@ -92,24 +101,29 @@ fun SettingsRoute(
         onLockTimeoutChange = viewModel::setLockTimeout,
         onAmountsInNotificationsChange = viewModel::setAmountsInNotifications,
         onCountCashChange = viewModel::setCountCashWithdrawals,
+        onOpenYou = onOpenYou,
+        onOpenAccountsAndCards = onOpenAccountsAndCards,
         onOpenUnknownMessages = onOpenUnknownMessages,
         onOpenDataCheck = onOpenDataCheck,
         onScanAgain = viewModel::scanAgain,
         // A Toast is Android's small message that shows for a moment and goes by itself.
         onNotBuiltYet = { Toast.makeText(context, notBuiltYet, Toast.LENGTH_SHORT).show() },
         modifier = modifier,
+        snackbarHost = { KanakkuSnackbarHost(snackbarHostState) },
     )
 }
 
 /**
- * Settings (the Settings board): Privacy, Your data, Ledger, Reading SMS, Security and About,
- * each a heading over its rows. "Lock again after" shows only while the lock is on, and opens a
- * sheet to choose the time. "Data check", last under Your data, opens counts from the database.
+ * Settings (the Settings board): You, Privacy, Your data, Ledger, Reading SMS, Security and
+ * About, each a heading over its rows. You (decisions 16 and 26) holds what tells your own money
+ * apart: your names, your UPI IDs, and your accounts and cards, each opening its own screen.
+ * "Lock again after" shows only while the lock is on, and opens a sheet to choose the time.
+ * "Data check", last under Your data, opens counts from the database.
  *
  * Apart from whether that sheet is open, it holds no state of its own: [SettingsRoute] passes the
  * settings in and gets every change back (state hoisting).
  *
- * @param state the settings, or null while they load.
+ * @param state the settings, or null while they load (then a quiet "Loading").
  * @param lockMethod how the phone can unlock: the App lock row's second line. With no screen
  * lock, the lock cannot be turned on.
  * @param versionName the app's version, for About.
@@ -125,16 +139,20 @@ fun SettingsScreen(
     onLockTimeoutChange: (LockTimeout) -> Unit,
     onAmountsInNotificationsChange: (Boolean) -> Unit,
     onCountCashChange: (Boolean) -> Unit,
+    onOpenYou: () -> Unit,
+    onOpenAccountsAndCards: () -> Unit,
     onOpenUnknownMessages: () -> Unit,
     onOpenDataCheck: () -> Unit,
     onScanAgain: () -> Unit,
     onNotBuiltYet: () -> Unit,
     modifier: Modifier = Modifier,
+    snackbarHost: @Composable () -> Unit = {},
 ) {
     // Whether the "Lock again after" sheet is open. Saved, so it stays open when the phone turns.
     var choosingTimeout by rememberSaveable { mutableStateOf(false) }
     KanakkuScreen(
         modifier = modifier,
+        snackbarHost = snackbarHost,
         topBar = { PushedTopBar(title = stringResource(R.string.settings_title), onNavigate = onBack) },
     ) { padding ->
         if (state != null) {
@@ -146,8 +164,28 @@ fun SettingsScreen(
                     bottom = padding.calculateBottomPadding() + 16.dp,
                 ),
             ) {
+                item(key = "you") {
+                    SettingsSection(stringResource(R.string.settings_you), first = true) {
+                        KanakkuListRow(
+                            title = stringResource(R.string.settings_your_names),
+                            subtitle = state.selfNames.ifEmpty { stringResource(R.string.settings_none_yet) },
+                            onClick = onOpenYou,
+                        )
+                        KanakkuListRow(
+                            title = stringResource(R.string.settings_your_upi_ids),
+                            subtitle = state.ownUpiIds.ifEmpty { stringResource(R.string.settings_none_yet) },
+                            onClick = onOpenYou,
+                            showDivider = true,
+                        )
+                        KanakkuListRow(
+                            title = stringResource(R.string.settings_accounts_and_cards),
+                            onClick = onOpenAccountsAndCards,
+                            showDivider = true,
+                        )
+                    }
+                }
                 item(key = "privacy") {
-                    SettingsSection(stringResource(R.string.settings_privacy), first = true) {
+                    SettingsSection(stringResource(R.string.settings_privacy)) {
                         SwitchRow(
                             title = stringResource(R.string.settings_hide_amounts),
                             checked = state.hideAmounts,
@@ -210,14 +248,8 @@ fun SettingsScreen(
                 item(key = "ledger") {
                     SettingsSection(stringResource(R.string.settings_ledger)) {
                         KanakkuListRow(
-                            title = stringResource(R.string.settings_your_names),
-                            subtitle = state.selfNames,
-                            onClick = onNotBuiltYet,
-                        )
-                        KanakkuListRow(
                             title = stringResource(R.string.settings_categories),
                             onClick = onNotBuiltYet,
-                            showDivider = true,
                         )
                         KanakkuListRow(
                             title = stringResource(R.string.settings_rules),
@@ -226,6 +258,8 @@ fun SettingsScreen(
                         )
                         SwitchRow(
                             title = stringResource(R.string.settings_count_cash),
+                            // A cash spend you add yourself would count twice (decision 20).
+                            subtitle = stringResource(R.string.settings_count_cash_subtitle),
                             checked = state.countCashWithdrawals,
                             onCheckedChange = onCountCashChange,
                             showDivider = true,
@@ -280,6 +314,8 @@ fun SettingsScreen(
                     onDismiss = { choosingTimeout = false },
                 )
             }
+        } else {
+            LoadingState(Modifier.padding(padding))
         }
     }
 }
@@ -374,30 +410,6 @@ private fun LockTimeoutSheet(
     }
 }
 
-/** One choice in the sheet: a radio button and its words, 48 dp tall. The whole row is the button. */
-@Composable
-private fun RadioRow(text: String, selected: Boolean, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = KanakkuSizes.touchTarget)
-            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        RadioButton(
-            selected = selected,
-            // Null: the row handles the tap, so the button alone is not a second target.
-            onClick = null,
-            colors = RadioButtonDefaults.colors(
-                selectedColor = KanakkuTheme.colors.ink,
-                unselectedColor = KanakkuTheme.colors.ink3,
-            ),
-        )
-        Text(text = text, style = KanakkuType.body, color = KanakkuTheme.colors.ink)
-    }
-}
-
 /** The App lock row's second line: how the phone unlocks. */
 @Composable
 private fun lockMethodLabel(method: LockMethod): String = stringResource(
@@ -458,6 +470,7 @@ private fun SettingsScreenPreview() {
                 amountsInNotifications = false,
                 countCashWithdrawals = true,
                 selfNames = "NIKHIL MENON, N MENON",
+                ownUpiIds = "nikhil@okexample",
                 unknownMessages = 6,
                 templates = listOf(
                     TemplateVersion("ICICI", 3),
@@ -475,6 +488,8 @@ private fun SettingsScreenPreview() {
             onLockTimeoutChange = {},
             onAmountsInNotificationsChange = {},
             onCountCashChange = {},
+            onOpenYou = {},
+            onOpenAccountsAndCards = {},
             onOpenUnknownMessages = {},
             onOpenDataCheck = {},
             onScanAgain = {},

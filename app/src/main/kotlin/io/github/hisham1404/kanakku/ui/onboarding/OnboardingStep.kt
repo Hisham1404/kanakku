@@ -38,16 +38,17 @@ import io.github.hisham1404.kanakku.ui.theme.KanakkuType
  * for example while the keyboard is open, and the actions stay in view.
  *
  * `ColumnScope.() -> Unit` means [content] runs inside a Column, so it can use Column-only
- * modifiers.
+ * modifiers. [snackbarHost] shows a short message, as on [KanakkuScreen].
  */
 @Composable
 fun OnboardingStep(
     step: Int,
     modifier: Modifier = Modifier,
     actions: @Composable () -> Unit = {},
+    snackbarHost: @Composable () -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    KanakkuScreen(modifier = modifier) { padding ->
+    KanakkuScreen(modifier = modifier, snackbarHost = snackbarHost) { padding ->
         // Modifiers apply in order, left to right, like CSS rules: size, then padding, and so on.
         Column(
             modifier = Modifier

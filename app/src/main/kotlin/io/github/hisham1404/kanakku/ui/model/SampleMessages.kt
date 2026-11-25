@@ -1,5 +1,6 @@
 package io.github.hisham1404.kanakku.ui.model
 
+import io.github.hisham1404.kanakku.parser.ledger.Kind
 import io.github.hisham1404.kanakku.ui.format.formatForeign
 import io.github.hisham1404.kanakku.ui.format.groupIndian
 import io.github.hisham1404.kanakku.ui.format.monthShortName
@@ -38,16 +39,17 @@ internal fun sampleSms(transaction: LedgerTransaction): OriginalSms? {
     val (sender, template, version, body) = when (transaction.accountLabel) {
         IciciSavings -> {
             val amount = smsAmount(paise ?: 0)
+            // `when` names every kind, so a new kind must choose its wording here (decision 6).
             val text = when (transaction.kind) {
-                TransactionKind.Income ->
+                Kind.INCOME ->
                     "ICICI Bank Acct XX7302 credited with Rs $amount on $date by NEFT from $payee."
-                TransactionKind.SelfTransfer ->
+                Kind.SELF_TRANSFER ->
                     "ICICI Bank Acct XX7302 debited for Rs $amount on $date by IMPS to a/c " +
                         "XX$linkedDigits."
-                TransactionKind.CardBill ->
+                Kind.CARD_PAYMENT ->
                     "ICICI Bank Acct XX7302 debited for Rs $amount on $date towards ICICI Bank " +
                         "Credit Card XX$linkedDigits."
-                else ->
+                Kind.SPEND, Kind.FEE, Kind.CASH_WITHDRAWAL, Kind.INVESTMENT, Kind.REFUND ->
                     "ICICI Bank Acct XX7302 debited for Rs $amount on $date; $payee credited. " +
                         "If not you, call $HelpLine or SMS BLOCK 7302 to $BlockLine."
             }
@@ -69,11 +71,15 @@ internal fun sampleSms(transaction: LedgerTransaction): OriginalSms? {
         }
         SliceCard -> {
             val amount = smsAmount(paise ?: 0)
-            val text = if (transaction.kind == TransactionKind.Refund) {
-                val shop = transaction.title.removeSuffix(" refund").uppercase()
-                "Rs $amount refunded to your slice card XX6064 by $shop on $date."
-            } else {
-                "Rs $amount spent on your slice card XX6064 at $payee on $date."
+            // `when` names every kind, so a new kind must choose its wording here (decision 6).
+            val text = when (transaction.kind) {
+                Kind.REFUND -> {
+                    val shop = transaction.title.removeSuffix(" refund").uppercase()
+                    "Rs $amount refunded to your slice card XX6064 by $shop on $date."
+                }
+                Kind.SPEND, Kind.FEE, Kind.CASH_WITHDRAWAL,
+                Kind.INCOME, Kind.SELF_TRANSFER, Kind.CARD_PAYMENT, Kind.INVESTMENT ->
+                    "Rs $amount spent on your slice card XX6064 at $payee on $date."
             }
             SmsParts("JD-SLCEIT", "slice card", 2, text)
         }

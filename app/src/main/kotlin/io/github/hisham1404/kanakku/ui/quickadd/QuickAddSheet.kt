@@ -21,6 +21,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.hisham1404.kanakku.R
+import io.github.hisham1404.kanakku.parser.categories.Categories
 import io.github.hisham1404.kanakku.ui.components.ChipRow
 import io.github.hisham1404.kanakku.ui.components.KanakkuChip
 import io.github.hisham1404.kanakku.ui.components.KanakkuPreviews
@@ -32,10 +33,9 @@ import io.github.hisham1404.kanakku.ui.components.SheetTitle
 import io.github.hisham1404.kanakku.ui.components.negativeMargin
 import io.github.hisham1404.kanakku.ui.format.RUPEE
 import io.github.hisham1404.kanakku.ui.icons.glyph
-import io.github.hisham1404.kanakku.ui.model.CashCategories
-import io.github.hisham1404.kanakku.ui.model.Category
 import io.github.hisham1404.kanakku.ui.model.QuickAddUiState
 import io.github.hisham1404.kanakku.ui.model.TypedAmount
+import io.github.hisham1404.kanakku.ui.model.cashChips
 import io.github.hisham1404.kanakku.ui.navigation.LocalCloseSheet
 import io.github.hisham1404.kanakku.ui.theme.KanakkuTheme
 import io.github.hisham1404.kanakku.ui.theme.KanakkuType
@@ -51,6 +51,7 @@ fun QuickAddRoute(
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val saveFailed by viewModel.saveFailed.collectAsStateWithLifecycle()
     // The sheet's own close: it slides the sheet down, then removes its route.
     val closeSheet = LocalCloseSheet.current
     // LaunchedEffect runs its block when `state.saved` changes, after the screen has drawn: a
@@ -64,8 +65,13 @@ fun QuickAddRoute(
         onPoint = viewModel::typePoint,
         onDelete = viewModel::deleteLast,
         onSelectCategory = viewModel::selectCategory,
-        onSave = viewModel::save,
+        onSave = {
+            // A new try takes the last failure's line away.
+            viewModel.clearSaveFailed()
+            viewModel.save()
+        },
         modifier = modifier,
+        saveFailed = saveFailed,
     )
 }
 
@@ -74,7 +80,11 @@ fun QuickAddRoute(
  * typed with a caret, the category chips in one row that scrolls sideways, where the cash came
  * from, the number pad and Save. No note field: it would crowd the sheet.
  *
- * It is the content of a bottom sheet, which already gives it the gutters and the handle.
+ * It is the content of a bottom sheet, which already gives it the gutters and the handle. A sheet
+ * has no room for a message bar, so a spend that could not be saved says so in a line above Save,
+ * and the amount and the category stay as typed (decision 41).
+ *
+ * @param saveFailed true after Save failed, until Save is tapped again.
  */
 @Composable
 fun QuickAddContent(
@@ -82,9 +92,10 @@ fun QuickAddContent(
     onDigit: (Int) -> Unit,
     onPoint: () -> Unit,
     onDelete: () -> Unit,
-    onSelectCategory: (Category) -> Unit,
+    onSelectCategory: (categoryKey: String) -> Unit,
     onSave: () -> Unit,
     modifier: Modifier = Modifier,
+    saveFailed: Boolean = false,
 ) {
     Column(modifier) {
         SheetTitle(stringResource(R.string.quick_add_title))
@@ -98,11 +109,11 @@ fun QuickAddContent(
                 .negativeMargin(horizontal = 20.dp)
                 .semantics { contentDescription = groupLabel },
         ) {
-            CashCategories.forEach { category ->
+            state.chips.forEach { category ->
                 KanakkuChip(
-                    label = category.label,
-                    selected = category == state.category,
-                    onClick = { onSelectCategory(category) },
+                    label = category.name,
+                    selected = category.key == state.categoryKey,
+                    onClick = { onSelectCategory(category.key) },
                     glyph = category.glyph,
                 )
             }
@@ -119,6 +130,17 @@ fun QuickAddContent(
             onDelete = onDelete,
             modifier = Modifier.padding(top = 8.dp),
         )
+        if (saveFailed) {
+            Text(
+                text = stringResource(R.string.save_failed),
+                style = KanakkuType.secondary,
+                color = KanakkuTheme.colors.ink,
+                // A screen reader says the line as soon as it shows.
+                modifier = Modifier
+                    .padding(top = 8.dp)
+                    .semantics { liveRegion = LiveRegionMode.Polite },
+            )
+        }
         PrimaryButton(
             text = stringResource(R.string.quick_add_save),
             onClick = onSave,
@@ -170,7 +192,7 @@ private fun QuickAddPreview() {
         Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 16.dp)) {
             SheetHandle(Modifier.align(Alignment.CenterHorizontally))
             QuickAddContent(
-                state = QuickAddUiState(amount = TypedAmount("240")),
+                state = QuickAddUiState(amount = TypedAmount("240"), chips = cashChips(Categories.DEFAULT)),
                 onDigit = {},
                 onPoint = {},
                 onDelete = {},

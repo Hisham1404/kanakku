@@ -12,10 +12,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -29,6 +31,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.hisham1404.kanakku.R
+import io.github.hisham1404.kanakku.parser.categories.Categories
+import io.github.hisham1404.kanakku.parser.categories.Category
 import io.github.hisham1404.kanakku.ui.components.CategoryChipGrid
 import io.github.hisham1404.kanakku.ui.components.CategoryPickerSheet
 import io.github.hisham1404.kanakku.ui.components.CheckboxRow
@@ -38,23 +42,27 @@ import io.github.hisham1404.kanakku.ui.components.GlyphTile
 import io.github.hisham1404.kanakku.ui.components.Hairline
 import io.github.hisham1404.kanakku.ui.components.KanakkuScreen
 import io.github.hisham1404.kanakku.ui.components.KanakkuScreenPreviews
+import io.github.hisham1404.kanakku.ui.components.KanakkuSnackbarHost
 import io.github.hisham1404.kanakku.ui.components.KanakkuTextButton
+import io.github.hisham1404.kanakku.ui.components.LoadingState
 import io.github.hisham1404.kanakku.ui.components.MoreChip
 import io.github.hisham1404.kanakku.ui.components.OriginalSmsWell
 import io.github.hisham1404.kanakku.ui.components.PrimaryButton
 import io.github.hisham1404.kanakku.ui.components.PushedTopBar
+import io.github.hisham1404.kanakku.ui.components.SaveFailedMessage
 import io.github.hisham1404.kanakku.ui.components.TopBarCaption
 import io.github.hisham1404.kanakku.ui.components.TopBarNavigation
+import io.github.hisham1404.kanakku.ui.components.categoryText
 import io.github.hisham1404.kanakku.ui.icons.KanakkuGlyphs
 import io.github.hisham1404.kanakku.ui.icons.KanakkuIcon
 import io.github.hisham1404.kanakku.ui.icons.glyph
-import io.github.hisham1404.kanakku.ui.model.Category
 import io.github.hisham1404.kanakku.ui.model.CategoryReason
 import io.github.hisham1404.kanakku.ui.model.ReviewItem
 import io.github.hisham1404.kanakku.ui.model.ReviewSession
 import io.github.hisham1404.kanakku.ui.model.ReviewUiState
 import io.github.hisham1404.kanakku.ui.model.SampleTransactions
 import io.github.hisham1404.kanakku.ui.model.buildReviewUiState
+import io.github.hisham1404.kanakku.ui.model.categoryLabel
 import io.github.hisham1404.kanakku.ui.model.displayAmount
 import io.github.hisham1404.kanakku.ui.theme.KanakkuTheme
 import io.github.hisham1404.kanakku.ui.theme.KanakkuType
@@ -72,6 +80,10 @@ fun ReviewRoute(
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val saveFailed by viewModel.saveFailed.collectAsStateWithLifecycle()
+    // The queue of short messages at the bottom; remember keeps it between redraws.
+    val snackbarHostState = remember { SnackbarHostState() }
+    SaveFailedMessage(saveFailed, snackbarHostState, onShown = viewModel::clearSaveFailed)
     ReviewScreen(
         state = state,
         onClose = onClose,
@@ -81,18 +93,24 @@ fun ReviewRoute(
         onSkip = viewModel::skip,
         onBackToHome = onBackToHome,
         modifier = modifier,
+        snackbarHost = { KanakkuSnackbarHost(snackbarHostState) },
     )
 }
 
 /**
- * The review inbox, one transaction at a time (the Review board): the transaction, Kanakku's
+ * The review inbox, one question at a time (the Review board): the transaction, Kanakku's
  * suggestion and why, category chips, "Always put … in …", Confirm and "Skip for now", and the
  * original SMS folded away under them. When the pass ends it shows the ReviewDone board in
  * place: "All caught up", or "Done for now" when some were skipped.
  *
+ * Every payment to one merchant is one question (decision 18): the newest shows, a line says how
+ * many the answer files, and Confirm files them all. "Always" shows only when there is a
+ * merchant to remember.
+ *
  * Stateless apart from two open-or-closed flags (the category sheet, the SMS).
  *
- * @param state what to show, or null while the ledger loads.
+ * @param state what to show, or null while the ledger loads (then a quiet "Loading").
+ * @param snackbarHost where short messages show, such as a change that could not be saved.
  */
 @Composable
 fun ReviewScreen(
@@ -104,11 +122,13 @@ fun ReviewScreen(
     onSkip: () -> Unit,
     onBackToHome: () -> Unit,
     modifier: Modifier = Modifier,
+    snackbarHost: @Composable () -> Unit = {},
 ) {
     // Whether "More" has the category sheet open. rememberSaveable keeps it when the phone turns.
     var choosingCategory by rememberSaveable { mutableStateOf(false) }
     KanakkuScreen(
         modifier = modifier,
+        snackbarHost = snackbarHost,
         topBar = {
             PushedTopBar(
                 title = stringResource(R.string.review_title),
@@ -122,7 +142,7 @@ fun ReviewScreen(
         },
     ) { padding ->
         when (state) {
-            null -> Unit
+            null -> LoadingState(Modifier.padding(padding))
             is ReviewUiState.Reviewing -> ReviewContent(
                 state = state,
                 padding = padding,
@@ -148,6 +168,7 @@ fun ReviewScreen(
     }
     if (choosingCategory && state is ReviewUiState.Reviewing) {
         CategoryPickerSheet(
+            categories = state.allCategories,
             selected = state.selected,
             onPick = onSelectCategory,
             onDismissRequest = { choosingCategory = false },
@@ -177,7 +198,7 @@ private fun ReviewContent(
             .padding(bottom = padding.calculateBottomPadding() + 16.dp),
     ) {
         Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp)) {
-            GlyphTile(glyph = transaction.category.glyph, large = true)
+            GlyphTile(glyph = transaction.categoryLabel.glyph, large = true)
             Text(
                 text = transaction.title,
                 style = KanakkuType.headline,
@@ -193,6 +214,20 @@ private fun ReviewContent(
                 color = KanakkuTheme.colors.ink2,
                 modifier = Modifier.padding(top = 8.dp),
             )
+            // More than one payment to this merchant: one answer files them all (decision 18).
+            if (state.ids.size > 1) {
+                Text(
+                    text = pluralStringResource(
+                        R.plurals.review_group_note,
+                        state.ids.size,
+                        state.ids.size,
+                        transaction.title,
+                    ),
+                    style = KanakkuType.body,
+                    color = KanakkuTheme.colors.ink2,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
         }
         Suggestion(item, Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp))
         // Chips take 8 dp more above than they show, so 8 dp here puts the pills 16 dp down.
@@ -206,9 +241,10 @@ private fun ReviewContent(
             MoreChip(label = stringResource(R.string.category_more), onClick = onMore)
         }
         val selected = state.selected
-        if (selected != null) {
+        // "Always" remembers a merchant or UPI ID; a row with neither has nothing to remember.
+        if (selected != null && state.canRemember) {
             CheckboxRow(
-                text = stringResource(R.string.review_always_put, transaction.title, selected.label),
+                text = stringResource(R.string.review_always_put, transaction.title, selected.name),
                 checked = state.remember,
                 onCheckedChange = onRememberChange,
                 modifier = Modifier.padding(top = 4.dp),
@@ -248,17 +284,20 @@ private fun ReviewContent(
 private fun Suggestion(item: ReviewItem, modifier: Modifier = Modifier) {
     val suggestion = item.suggestion
     val heading = if (suggestion != null) {
-        stringResource(R.string.review_looks_like, suggestion.label)
+        stringResource(R.string.review_looks_like, suggestion.name)
     } else {
         stringResource(R.string.review_no_guess)
     }
+    // `when` names every reason, so a new reason must choose its words here.
     val why = when (item.transaction.reason) {
         is CategoryReason.SimilarName ->
-            stringResource(R.string.review_why_similar, (suggestion ?: item.transaction.category).label)
+            stringResource(R.string.review_why_similar, categoryText(item.transaction.categoryLabel))
         is CategoryReason.ModelGuess -> stringResource(R.string.review_why_model)
         CategoryReason.PaymentToPerson -> stringResource(R.string.review_why_person)
         CategoryReason.NoMatch -> stringResource(R.string.review_why_no_match)
-        else -> stringResource(R.string.review_why_other)
+        is CategoryReason.YourRule, is CategoryReason.YourEarlierChoice, CategoryReason.MerchantList,
+        CategoryReason.ChosenByYou, CategoryReason.ByKind, null,
+        -> stringResource(R.string.review_why_other)
     }
     Column(modifier.fillMaxWidth()) {
         Hairline(start = 0.dp, end = 0.dp)
@@ -355,7 +394,7 @@ private val PreviewToday: LocalDate = LocalDate.of(2026, 11, 23)
 private fun ReviewPreview() {
     KanakkuTheme {
         ReviewScreen(
-            state = buildReviewUiState(SampleTransactions, ReviewSession(), PreviewToday),
+            state = buildReviewUiState(SampleTransactions, Categories.DEFAULT, ReviewSession(), PreviewToday),
             onClose = {},
             onSelectCategory = {},
             onRememberChange = {},

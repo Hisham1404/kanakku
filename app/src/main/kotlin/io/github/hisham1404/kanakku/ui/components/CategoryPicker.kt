@@ -13,9 +13,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.hisham1404.kanakku.R
+import io.github.hisham1404.kanakku.parser.categories.Category
 import io.github.hisham1404.kanakku.ui.icons.glyph
-import io.github.hisham1404.kanakku.ui.model.Category
-import io.github.hisham1404.kanakku.ui.model.SpendCategories
 
 /**
  * Category chips that wrap onto more rows (Review, design kit 6.9). Each chip carries its
@@ -25,6 +24,8 @@ import io.github.hisham1404.kanakku.ui.model.SpendCategories
  * Chips take 48 dp of height for touch but show 32, so the rows overlap by 8 dp of empty touch
  * area, which leaves the boards' 8 dp between the pills. Place the grid 8 dp higher than the
  * board's margin says, as with any chips.
+ *
+ * A chip is selected when its category has the same key as [selected] (decision 13).
  *
  * @param maxPerRow the most chips in one row: Review puts three in each of its two rows.
  * @param trailing anything after the chips in the last row, such as a "More" chip.
@@ -51,8 +52,8 @@ fun CategoryChipGrid(
     ) {
         categories.forEach { category ->
             KanakkuChip(
-                label = category.label,
-                selected = category == selected,
+                label = category.name,
+                selected = category.key == selected?.key,
                 onClick = { onSelect(category) },
                 glyph = category.glyph,
             )
@@ -62,14 +63,16 @@ fun CategoryChipGrid(
 }
 
 /**
- * Every spend category in a bottom sheet, for Review's "More" and the transaction screen's
- * "Change". Picking one closes the sheet and reports it through [onPick]. Show it while a state
- * flag is true, and set the flag false in [onDismissRequest].
+ * The [categories] you can pick in a bottom sheet, for Review's "More" and the transaction
+ * screen's "Change". Picking one closes the sheet and reports it through [onPick]. Show it while
+ * a state flag is true, and set the flag false in [onDismissRequest].
  *
- * Only [SpendCategories] are offered, so a pick never disagrees with the transaction's kind.
+ * @param categories what to offer, in order: the screen's state gives them (see
+ * `pickableCategories`).
  */
 @Composable
 fun CategoryPickerSheet(
+    categories: List<Category>,
     selected: Category?,
     onPick: (Category) -> Unit,
     onDismissRequest: () -> Unit,
@@ -77,7 +80,7 @@ fun CategoryPickerSheet(
     KanakkuBottomSheet(onDismissRequest = onDismissRequest) { close ->
         SheetTitle(stringResource(R.string.category_sheet_title))
         CategoryChipGrid(
-            categories = SpendCategories,
+            categories = categories,
             selected = selected,
             onSelect = { category ->
                 onPick(category)

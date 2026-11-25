@@ -133,7 +133,8 @@ fun Spendline(
             stroke = Stroke(width = 1.25.dp.toPx(), join = StrokeJoin.Round),
         )
 
-        val today = SpendlineGeometry.todayPoint(data.currentMonthPaise, dayWidth, scale)
+        // A past month is over: no today's dot, no guide and no "Today" label (decision 17).
+        val today = if (data.endsToday) SpendlineGeometry.todayPoint(data.currentMonthPaise, dayWidth, scale) else null
         // The dashed guide from just under today's dot down to the baseline. A dot on or near
         // the baseline (nothing spent yet, or refunds ahead of spend) has no room for one.
         if (today != null && today.y + 8.dp.toPx() < baseY) {

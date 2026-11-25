@@ -133,7 +133,7 @@ class ParseRunner(
         val request = writer.rebuildRequest() ?: return false
         return try {
             val read = readEveryTransaction()
-            writer.rebuild(read.transactions, inputs.pipeline(), answers = request, forget = read.forget)
+            writer.rebuild(read.transactions, inputs.pipeline(), answers = request, forget = read.forget, statuses = read.statuses)
             true
         } catch (e: CancellationException) {
             throw e
@@ -143,33 +143,47 @@ class ParseRunner(
         }
     }
 
-    /** What a rebuild starts from: the SMS transactions, and the stored messages to [forget] instead. */
-    private class EveryTransaction(val transactions: List<SmsTransaction>, val forget: List<Long>)
+    /**
+     * What a rebuild starts from: the SMS transactions, the stored messages to [forget] instead, and
+     * the new status of each message that no longer reads as a transaction ([statuses]).
+     */
+    private class EveryTransaction(
+        val transactions: List<SmsTransaction>,
+        val forget: List<Long>,
+        val statuses: Map<Long, ParseStatus>,
+    )
 
     /**
      * Every stored transaction message, read again by the parser: what a rebuild starts from. A
      * message that no longer reads as a transaction is left out, so the rebuild deletes its rows,
-     * but for those you set something on, which stay set aside (decision 4), as a parse of it would
-     * do. A message that must not be kept, because the parser now reads it as an OTP or as not
-     * financial, or because its sender sends only OTPs, is to be forgotten, with its rows (CLAUDE.md
-     * rule 5), as a parse of it would do too, even when no template set's version changed. If the
-     * parser fails on any message, this throws and the rebuild waits: leaving the message out would
-     * delete its rows and what you set on them.
+     * but for those you set something on, which stay set aside (decision 38), as a parse of it would
+     * do; its new status goes with the rebuild, so no message stays marked TRANSACTION without a
+     * row that counts. A message that must not be kept, because the parser now reads it as an OTP
+     * or as not financial, or because its sender sends only OTPs, is to be forgotten, with its rows
+     * (CLAUDE.md rule 5), as a parse of it would do too, even when no template set's version
+     * changed. If the parser fails on any message, this throws and the rebuild waits: leaving the
+     * message out would delete its rows and what you set on them.
      */
     private suspend fun readEveryTransaction(): EveryTransaction {
         val transactions = mutableListOf<SmsTransaction>()
         val forget = mutableListOf<Long>()
+        val statuses = mutableMapOf<Long, ParseStatus>()
         for (message in dao.messagesWithStatus(ParseStatus.TRANSACTION)) {
             val outcome = parser.parse(message.toSms())
-            if (RawMessageGate.isOtpOnlySender(message.sender) || ParseStatus.of(outcome) == null) {
+            val status = ParseStatus.of(outcome)
+            if (RawMessageGate.isOtpOnlySender(message.sender) || status == null) {
                 forget += message.id
                 continue
             }
-            val recognised = outcome as? SmsOutcome.Recognised ?: continue
-            val found = recognised.message as? BankMessage.Transaction ?: continue
+            val recognised = outcome as? SmsOutcome.Recognised
+            val found = recognised?.message as? BankMessage.Transaction
+            if (recognised == null || found == null) {
+                statuses[message.id] = status
+                continue
+            }
             transactions += SmsTransaction(message.id, recognised.bank, found.txn, Instant.ofEpochMilli(message.receivedAt))
         }
-        return EveryTransaction(transactions, forget)
+        return EveryTransaction(transactions, forget, statuses)
     }
 
     /**

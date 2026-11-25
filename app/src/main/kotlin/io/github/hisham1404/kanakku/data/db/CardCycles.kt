@@ -1,6 +1,7 @@
 package io.github.hisham1404.kanakku.data.db
 
 import androidx.room3.ColumnInfo
+import androidx.room3.Embedded
 import androidx.room3.Dao
 import androidx.room3.Entity
 import androidx.room3.ForeignKey
@@ -108,4 +109,26 @@ interface CardCycleDao {
     /** Records the day a statement was paid, or clears it. */
     @Query("UPDATE card_cycles SET paid_on = :paidOn WHERE id = :id")
     suspend fun setPaidOn(id: Long, paidOn: LocalDate?)
+
+    /** Every statement with the time its SMS came, as they change, for the cards' bills (decision 21). */
+    @Query(BILLS_WITH_DATES)
+    fun observeAllWithDates(): Flow<List<CardBillWithDate>>
+
+    /** One card's statements with the time each SMS came. */
+    @Query("$BILLS_WITH_DATES WHERE card_cycles.account_id = :accountId")
+    suspend fun billsWithDates(accountId: Long): List<CardBillWithDate>
 }
+
+/** A statement and its SMS's received time; a LEFT JOIN, so a statement with no SMS still comes. */
+private const val BILLS_WITH_DATES =
+    "SELECT card_cycles.*, raw_messages.received_at AS bill_received_at FROM card_cycles " +
+        "LEFT JOIN raw_messages ON raw_messages.id = card_cycles.raw_message_id"
+
+/**
+ * A card statement with the time its SMS came, in epoch milliseconds, or null when it has none.
+ * `@Embedded` puts the statement's own columns in this class, like a spread in JavaScript.
+ */
+data class CardBillWithDate(
+    @Embedded val cycle: CardCycleEntity,
+    @ColumnInfo(name = "bill_received_at") val billReceivedAt: Long?,
+)

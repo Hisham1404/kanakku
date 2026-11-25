@@ -139,6 +139,14 @@ class ParseDecisionTest {
     }
 
     @Test
+    fun `a message you marked not money stays so whatever a newer parser reads, but an OTP verdict still forgets it`() {
+        val notMoney = pending.copy(parseStatus = ParseStatus.NOT_MONEY, parsedAt = 500)
+        assertEquals(ParseDecision.Unchanged, decide(recognised(BankMessage.Transaction(txn)), message = notMoney))
+        assertEquals(ParseDecision.Unchanged, decide(SmsOutcome.Unknown(Bank.ICICI), message = notMoney))
+        assertEquals(ParseDecision.Forget, decide(SmsOutcome.Otp, message = notMoney))
+    }
+
+    @Test
     fun `a message already parsed the same way is left unchanged`() {
         val parsed = pending.copy(parseStatus = ParseStatus.TRANSACTION, parserSet = "icici-bank", parserVersion = 2, parsedAt = 500)
         assertEquals(ParseDecision.Unchanged, decide(recognised(BankMessage.Transaction(txn)), message = parsed))

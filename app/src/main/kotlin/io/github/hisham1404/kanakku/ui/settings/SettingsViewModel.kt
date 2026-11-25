@@ -35,14 +35,18 @@ class SettingsViewModel(
         Switches(hideAmounts, appLockOn, lockTimeout, amountsInNotifications, countCash)
     }
 
+    // Your names and your own UPI IDs, for the You section (decision 16), as one pair.
+    private val you = combine(settings.selfNames, settings.ownUpiIds) { names, upiIds -> names to upiIds }
+
     /** What Settings shows, or null until every source has answered once. */
     val state: StateFlow<SettingsUiState?> = combine(
         switches,
-        settings.selfNames,
+        you,
         ledger.unknownMessageCount,
         inbox.templates,
         inbox.scan,
-    ) { switches, selfNames, unknownMessages, templates, scan ->
+    ) { switches, (selfNames, ownUpiIds), unknownMessages, templates, scan ->
+        // `(selfNames, ownUpiIds)` takes the pair apart, like destructuring in JavaScript.
         SettingsUiState(
             hideAmounts = switches.hideAmounts,
             appLockOn = switches.appLockOn,
@@ -50,11 +54,21 @@ class SettingsViewModel(
             amountsInNotifications = switches.amountsInNotifications,
             countCashWithdrawals = switches.countCash,
             selfNames = selfNames.joinToString(", "),
+            ownUpiIds = ownUpiIds.joinToString(", "),
             unknownMessages = unknownMessages,
             templates = templates,
             scan = scan,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), initialValue = null)
+
+    /**
+     * True after a switch could not be saved (decision 41). The switch has gone back to what is
+     * saved; the screen says so, then calls [clearSaveFailed].
+     */
+    val saveFailed: StateFlow<Boolean> = settings.saveFailed
+
+    /** The screen has said that a switch could not be saved. */
+    fun clearSaveFailed() = settings.clearSaveFailed()
 
     /** "Hide amounts". */
     fun setHideAmounts(hidden: Boolean) {

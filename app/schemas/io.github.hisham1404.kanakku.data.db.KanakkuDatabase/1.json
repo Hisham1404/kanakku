@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 1,
-    "identityHash": "0333ed251fb32e4bb42962e2bcd245c0",
+    "identityHash": "70237417a4ebf7be07d63e62a2afc080",
     "entities": [
       {
         "tableName": "accounts",
@@ -123,7 +123,7 @@
       },
       {
         "tableName": "raw_messages",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `sender` TEXT NOT NULL, `body` TEXT NOT NULL, `received_at` INTEGER NOT NULL, `sent_at` INTEGER, `sub_id` INTEGER, `source` TEXT NOT NULL, `dedupe_key` TEXT NOT NULL, `parse_status` TEXT NOT NULL, `parser_set` TEXT, `parser_version` INTEGER, `parsed_at` INTEGER, `save_failures` INTEGER NOT NULL, `failure_reason` TEXT)",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `sender` TEXT NOT NULL, `body` TEXT NOT NULL, `received_at` INTEGER NOT NULL, `sent_at` INTEGER, `sub_id` INTEGER, `source` TEXT NOT NULL, `dedupe_key` TEXT NOT NULL, `parse_status` TEXT NOT NULL, `parser_set` TEXT, `parser_version` INTEGER, `parsed_at` INTEGER, `save_failures` INTEGER NOT NULL, `failure_reason` TEXT, `kept` INTEGER NOT NULL DEFAULT 0)",
         "fields": [
           {
             "fieldPath": "id",
@@ -202,6 +202,13 @@
             "fieldPath": "failureReason",
             "columnName": "failure_reason",
             "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "kept",
+            "columnName": "kept",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
           }
         ],
         "primaryKey": {
@@ -233,7 +240,7 @@
       },
       {
         "tableName": "transactions",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `raw_message_id` INTEGER, `source` TEXT NOT NULL, `account_id` INTEGER, `account_type` TEXT, `bank` TEXT, `instrument` TEXT, `account_digits` TEXT, `amount_paise` INTEGER NOT NULL, `direction` TEXT NOT NULL, `kind` TEXT NOT NULL, `kind_reason` TEXT NOT NULL, `kind_sure` INTEGER NOT NULL, `channel` TEXT NOT NULL, `counterparty` TEXT, `vpa` TEXT, `reference` TEXT, `hints` TEXT NOT NULL, `balance_paise` INTEGER, `available_limit_paise` INTEGER, `txn_date` TEXT NOT NULL, `received_at` INTEGER NOT NULL, `link_type` TEXT, `link_strength` TEXT, `link_reason` TEXT, `duplicate_of` INTEGER, `duplicate_sure` INTEGER, `duplicate_reason` TEXT, `merchant_key` TEXT, `merchant_name` TEXT, `category_key` TEXT, `category_layer` TEXT, `category_score` REAL, `category_reason` TEXT, `review_reasons` TEXT NOT NULL, `needs_review` INTEGER NOT NULL, `linked_txn_id` INTEGER, `derived` INTEGER NOT NULL, `excluded` INTEGER NOT NULL, `hand_kind` TEXT, `hand_linked_id` INTEGER, `hand_unlinked` INTEGER NOT NULL, `hand_category_key` TEXT, `hand_counted` INTEGER, `note` TEXT, `created_at` INTEGER NOT NULL, `updated_at` INTEGER NOT NULL, FOREIGN KEY(`raw_message_id`) REFERENCES `raw_messages`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT , FOREIGN KEY(`account_id`) REFERENCES `accounts`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL , FOREIGN KEY(`linked_txn_id`) REFERENCES `transactions`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL DEFERRABLE INITIALLY DEFERRED, FOREIGN KEY(`duplicate_of`) REFERENCES `transactions`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL DEFERRABLE INITIALLY DEFERRED, FOREIGN KEY(`hand_linked_id`) REFERENCES `transactions`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL DEFERRABLE INITIALLY DEFERRED)",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `raw_message_id` INTEGER, `source` TEXT NOT NULL, `account_id` INTEGER, `account_type` TEXT, `bank` TEXT, `instrument` TEXT, `account_digits` TEXT, `amount_paise` INTEGER NOT NULL, `direction` TEXT NOT NULL, `kind` TEXT NOT NULL, `kind_reason` TEXT NOT NULL, `kind_sure` INTEGER NOT NULL, `channel` TEXT NOT NULL, `counterparty` TEXT, `vpa` TEXT, `reference` TEXT, `hints` TEXT NOT NULL, `balance_paise` INTEGER, `available_limit_paise` INTEGER, `txn_date` TEXT NOT NULL, `received_at` INTEGER NOT NULL, `link_type` TEXT, `link_strength` TEXT, `link_reason` TEXT, `duplicate_of` INTEGER, `duplicate_sure` INTEGER, `duplicate_reason` TEXT, `merchant_key` TEXT, `merchant_name` TEXT, `category_key` TEXT, `category_layer` TEXT, `category_score` REAL, `category_reason` TEXT, `review_reasons` TEXT NOT NULL, `needs_review` INTEGER NOT NULL, `linked_txn_id` INTEGER, `derived` INTEGER NOT NULL, `excluded` INTEGER NOT NULL, `kept_aside` INTEGER NOT NULL, `not_added` INTEGER NOT NULL, `hand_kind` TEXT, `hand_linked_id` INTEGER, `hand_unlinked` INTEGER NOT NULL, `hand_category_key` TEXT, `hand_counted` INTEGER, `note` TEXT, `created_at` INTEGER NOT NULL, `updated_at` INTEGER NOT NULL, FOREIGN KEY(`raw_message_id`) REFERENCES `raw_messages`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT , FOREIGN KEY(`account_id`) REFERENCES `accounts`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL , FOREIGN KEY(`linked_txn_id`) REFERENCES `transactions`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL DEFERRABLE INITIALLY DEFERRED, FOREIGN KEY(`duplicate_of`) REFERENCES `transactions`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL DEFERRABLE INITIALLY DEFERRED, FOREIGN KEY(`hand_linked_id`) REFERENCES `transactions`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL DEFERRABLE INITIALLY DEFERRED)",
         "fields": [
           {
             "fieldPath": "id",
@@ -442,6 +449,18 @@
           {
             "fieldPath": "excluded",
             "columnName": "excluded",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "keptAside",
+            "columnName": "kept_aside",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "notAdded",
+            "columnName": "not_added",
             "affinity": "INTEGER",
             "notNull": true
           },
@@ -918,7 +937,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '0333ed251fb32e4bb42962e2bcd245c0')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '70237417a4ebf7be07d63e62a2afc080')"
     ]
   }
 }

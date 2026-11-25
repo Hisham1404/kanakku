@@ -12,10 +12,12 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -32,8 +34,11 @@ import io.github.hisham1404.kanakku.ui.components.GlyphTile
 import io.github.hisham1404.kanakku.ui.components.Hairline
 import io.github.hisham1404.kanakku.ui.components.KanakkuScreen
 import io.github.hisham1404.kanakku.ui.components.KanakkuScreenPreviews
+import io.github.hisham1404.kanakku.ui.components.KanakkuSnackbarHost
 import io.github.hisham1404.kanakku.ui.components.KanakkuTextButton
+import io.github.hisham1404.kanakku.ui.components.LoadingState
 import io.github.hisham1404.kanakku.ui.components.PushedTopBar
+import io.github.hisham1404.kanakku.ui.components.SaveFailedMessage
 import io.github.hisham1404.kanakku.ui.components.StatusNote
 import io.github.hisham1404.kanakku.ui.components.negativeMargin
 import io.github.hisham1404.kanakku.ui.icons.KanakkuGlyphs
@@ -56,12 +61,17 @@ fun UnknownMessagesRoute(
     modifier: Modifier = Modifier,
 ) {
     val rows by viewModel.rows.collectAsStateWithLifecycle()
+    val saveFailed by viewModel.saveFailed.collectAsStateWithLifecycle()
+    // The queue of short messages at the bottom; remember keeps it between redraws.
+    val snackbarHostState = remember { SnackbarHostState() }
+    SaveFailedMessage(saveFailed, snackbarHostState, onShown = viewModel::clearSaveFailed)
     UnknownMessagesScreen(
         rows = rows,
         onBack = onBack,
         onNotMoney = viewModel::markNotMoney,
         onKeep = viewModel::keep,
         modifier = modifier,
+        snackbarHost = { KanakkuSnackbarHost(snackbarHostState) },
     )
 }
 
@@ -69,7 +79,8 @@ fun UnknownMessagesRoute(
  * "Couldn’t read" (the Unknown board): the bank SMS that no template understood, newest first,
  * each with "Not money" and "Keep". They are kept and counted nowhere: the parser's to-do list.
  *
- * @param rows the messages, or null while the ledger loads.
+ * @param rows the messages, or null while the ledger loads (then a quiet "Loading").
+ * @param snackbarHost where short messages show, such as a change that could not be saved.
  */
 @Composable
 fun UnknownMessagesScreen(
@@ -78,9 +89,11 @@ fun UnknownMessagesScreen(
     onNotMoney: (messageId: Long) -> Unit,
     onKeep: (messageId: Long) -> Unit,
     modifier: Modifier = Modifier,
+    snackbarHost: @Composable () -> Unit = {},
 ) {
     KanakkuScreen(
         modifier = modifier,
+        snackbarHost = snackbarHost,
         topBar = { PushedTopBar(title = stringResource(R.string.unknown_title), onNavigate = onBack) },
     ) { padding ->
         if (rows != null) {
@@ -123,6 +136,8 @@ fun UnknownMessagesScreen(
                 }
                 item(key = "otps") { OtpNote(Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp)) }
             }
+        } else {
+            LoadingState(Modifier.padding(padding))
         }
     }
 }

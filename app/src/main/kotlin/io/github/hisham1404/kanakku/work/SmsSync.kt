@@ -30,6 +30,13 @@ sealed interface FirstScanProgress {
     /** Every message the store gate keeps is stored and queued for parsing; the ledger fills in over the next moments. */
     data object Done : FirstScanProgress
 
+    /**
+     * The whole inbox was read, but the work then failed or was stopped, as when making the
+     * accounts it found yours could not be saved (CatchUpWorker). Start it again to retry: the
+     * read is not repeated.
+     */
+    data object DoneButStopped : FirstScanProgress
+
     /** It stopped. [permissionMissing] is true when Kanakku may not read SMS. Start it again to retry. */
     data class Failed(val permissionMissing: Boolean) : FirstScanProgress
 
@@ -37,10 +44,13 @@ sealed interface FirstScanProgress {
         /**
          * The progress, from whether a full scan ever finished (kept in settings) and the state of
          * the first scan's work. WorkManager forgets finished work after a day, so the setting is
-         * what keeps [Done] true for good.
+         * what keeps [Done] true for good. A read that finished in work that then failed or was
+         * stopped is [DoneButStopped], so onboarding can offer to start it again.
          */
         fun from(firstScanDone: Boolean, state: WorkInfo.State?, progress: Data?, output: Data?): FirstScanProgress {
-            if (firstScanDone) return Done
+            if (firstScanDone) {
+                return if (state == WorkInfo.State.FAILED || state == WorkInfo.State.CANCELLED) DoneButStopped else Done
+            }
             return when (state) {
                 null -> NotStarted
                 WorkInfo.State.ENQUEUED, WorkInfo.State.BLOCKED -> Reading(done = 0, total = 0)
@@ -89,7 +99,11 @@ class SmsSync(
         workManager.enqueueUniqueWork(FIRST_SCAN, ExistingWorkPolicy.KEEP, request)
     }
 
-    /** How the first full scan is going, as it changes. Once it reads [FirstScanProgress.Done], it stays that way. */
+    /**
+     * How the first full scan is going, as it changes. Once the inbox has been read, it reads
+     * [FirstScanProgress.Done] for good, or [FirstScanProgress.DoneButStopped] while the work that
+     * read it last failed or was stopped.
+     */
     fun firstScanProgress(): Flow<FirstScanProgress> =
         combine(
             settings.observe(InboxScanner.KEY_FIRST_SCAN_DONE_AT),

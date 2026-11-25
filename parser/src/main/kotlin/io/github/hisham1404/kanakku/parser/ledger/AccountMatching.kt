@@ -49,20 +49,26 @@ val AccountMatch.accountOrNull: Account?
  *   review inbox can offer to save the new card. With several accounts there it is ambiguous.
  * - Account or credit card digits that match nothing are another account you have not added,
  *   unless exactly one account of that type has no digits on file: that one is the unsure guess.
+ * - An account you archived is matched only by its digits, and only when no other account has
+ *   them, so its rows keep it as their account (decision 26). A message that names no digits, and
+ *   the guesses above, look only among the accounts you have not archived, as before.
  */
 fun matchAccount(bank: Bank, instrument: Instrument, digits: String?, accounts: List<Account>): AccountMatch {
     val type = instrument.accountType
-    val sameKind = accounts.filter { it.bank == bank && it.type == type }
+    // `partition` splits the list in two: the accounts you use, and the ones you archived.
+    val (sameKind, archived) = accounts.filter { it.bank == bank && it.type == type }.partition { !it.archived }
     val smsDigits = digits?.trim()?.takeIf { it.isNotEmpty() }
 
     if (smsDigits == null) return oneOrAmbiguous(sameKind)
 
-    if (instrument == Instrument.DEBIT_CARD) {
-        val byCard = sameKind.filter { account -> account.cardDigits.any { digitsMatch(it, smsDigits) } }
-        if (byCard.isNotEmpty()) return oneOrAmbiguous(byCard)
+    for (group in listOf(sameKind, archived)) {
+        if (instrument == Instrument.DEBIT_CARD) {
+            val byCard = group.filter { account -> account.cardDigits.any { digitsMatch(it, smsDigits) } }
+            if (byCard.isNotEmpty()) return oneOrAmbiguous(byCard)
+        }
+        val byDigits = group.filter { digitsMatch(it.digits, smsDigits) }
+        if (byDigits.isNotEmpty()) return oneOrAmbiguous(byDigits)
     }
-    val byDigits = sameKind.filter { digitsMatch(it.digits, smsDigits) }
-    if (byDigits.isNotEmpty()) return oneOrAmbiguous(byDigits)
 
     // None of the accounts has these digits on file.
     if (instrument == Instrument.DEBIT_CARD) {
@@ -85,6 +91,32 @@ fun matchAccount(bank: Bank, instrument: Instrument, digits: String?, accounts: 
         else -> AccountMatch.Ambiguous(withoutDigits)
     }
 }
+
+/**
+ * True when [entry] is not one of yours (decision 26, PRD: "Cards you have not added are ignored"):
+ * its SMS names account or card digits that no account you have not archived has, or its account
+ * is one you archived. The row is kept, with its account when it has one, and counts nowhere
+ * ([LeftOut.NOT_ADDED]) until you add or restore the account, when the rebuild that change asks
+ * for counts it again.
+ *
+ * A message that names no digits counts as before, and so does a row you entered by hand. For a
+ * debit card, the digits may be the account's own or one of its card digits; for a bank account or
+ * a credit card, the account's own. A derived card side counts while its card is not archived.
+ */
+fun isNotAdded(entry: LedgerEntry, accounts: List<Account>): Boolean {
+    if (entry.isManual) return false
+    val account = entry.accountId?.let { id -> accounts.firstOrNull { it.id == id } }
+    if (account?.archived == true) return true
+    val bank = entry.bank ?: return false
+    val instrument = entry.instrument ?: return false
+    val smsDigits = entry.accountDigits?.trim()?.takeIf { it.isNotEmpty() } ?: return false
+    return accounts.none { it.hasOnFile(bank, instrument, smsDigits) }
+}
+
+/** True when this account, not archived, is at [bank], of [instrument]'s type, and has [smsDigits] on file. */
+private fun Account.hasOnFile(bank: Bank, instrument: Instrument, smsDigits: String): Boolean =
+    !archived && this.bank == bank && type == instrument.accountType &&
+        (digitsMatch(digits, smsDigits) || (instrument == Instrument.DEBIT_CARD && cardDigits.any { digitsMatch(it, smsDigits) }))
 
 /** Found when exactly one account is left, ambiguous when several, not found when none. */
 private fun oneOrAmbiguous(accounts: List<Account>): AccountMatch = when (accounts.size) {

@@ -64,6 +64,8 @@ fun PrimaryButton(
  * @param small 14/20 medium words, for the "Not money" and "Keep" buttons on Unknown messages.
  * @param contentDescription a fuller spoken name when the words alone are not enough, such as
  * "Keep, AX-ICICIT, Today, 7:58 am".
+ * @param enabled false while it cannot act, such as Add before anything is typed: its words
+ * turn ink-2, as a primary button's do.
  */
 @Composable
 fun KanakkuTextButton(
@@ -72,9 +74,11 @@ fun KanakkuTextButton(
     modifier: Modifier = Modifier,
     small: Boolean = false,
     contentDescription: String? = null,
+    enabled: Boolean = true,
 ) {
     TextButton(
         onClick = onClick,
+        enabled = enabled,
         modifier = modifier
             .height(KanakkuSizes.touchTarget)
             .then(
@@ -84,7 +88,10 @@ fun KanakkuTextButton(
                     Modifier
                 },
             ),
-        colors = ButtonDefaults.textButtonColors(contentColor = KanakkuTheme.colors.ink),
+        colors = ButtonDefaults.textButtonColors(
+            contentColor = KanakkuTheme.colors.ink,
+            disabledContentColor = KanakkuTheme.colors.ink2,
+        ),
         contentPadding = PaddingValues(horizontal = 12.dp),
     ) {
         Text(text = text, style = if (small) KanakkuType.label else KanakkuType.button)

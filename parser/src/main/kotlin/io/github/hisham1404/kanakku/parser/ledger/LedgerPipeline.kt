@@ -3,6 +3,7 @@ package io.github.hisham1404.kanakku.parser.ledger
 import io.github.hisham1404.kanakku.parser.Bank
 import io.github.hisham1404.kanakku.parser.Channel
 import io.github.hisham1404.kanakku.parser.DateSource
+import io.github.hisham1404.kanakku.parser.Direction
 import io.github.hisham1404.kanakku.parser.ParsedTransaction
 import io.github.hisham1404.kanakku.parser.categories.Categories
 import io.github.hisham1404.kanakku.parser.categories.Categoriser
@@ -84,7 +85,8 @@ data class Refill(
  * 3. Check for a duplicate ([findDuplicate], or [findLaterDuplicate] for an SMS stored after newer
  *    ones). A sure duplicate is excluded and kept as evidence, and the row it repeats gets what only
  *    the duplicate knew ([fillFromDuplicate]): its account is matched again if it had none, its
- *    kind is decided again, and it looks for its other side again.
+ *    kind is decided again, and it looks for its other side again. Whether you counted the row
+ *    changes nothing here: it changes only whether the row counts ([counts], decision 37).
  * 4. Find the other side and link the two ([findPair]).
  * 5. With no other side, make the card side that no SMS reports ([deriveCardLeg]).
  * 6. Categorise every row it returns ([Categoriser]), since a new pair or a filled-in payee can
@@ -92,7 +94,9 @@ data class Refill(
  *    ([reviewReasons]), unless it is history.
  *
  * What you set by hand ([ByHand]) wins over every step, and no step changes it (decision 4), but for
- * a link to a row that goes (see [rebuild]).
+ * a link to a row that goes or is set aside (see [rebuild]). Whatever you set, the rows that count
+ * and where each of your settings sits are the same right after the edit and after the rebuild it
+ * queues (decision 37).
  *
  * Nothing here reads a database or a clock. The app passes the rows it has and saves what comes
  * back, so the phone runs exactly the code the laptop tests run.
@@ -131,9 +135,10 @@ class LedgerPipeline(
      * @param rows the stored rows the steps look through. Pass at least every row whose SMS arrived
      *   at [lookbackStart] or later, newer ones included, since a catch-up scan can add an older SMS
      *   after them (decision 2); older rows are skipped, and the order does not matter. They must not
-     *   hold this SMS's own rows: to read an SMS again, [rebuild]. Leave out the rows kept, set
-     *   aside, because their SMS is no longer a transaction ([setAside]): they count nowhere, so no
-     *   new row may repeat them or pair with them.
+     *   hold this SMS's own rows: to read an SMS again, [rebuild]. Rows kept set aside
+     *   ([LedgerRow.keptAside]) are skipped too: they count nowhere, so no new row may repeat them or
+     *   pair with them (decision 38). The app leaves them out of its query as well. So are rows you
+     *   entered by hand ([LedgerEntry.isManual]): no SMS repeats them or pairs with them (decision 42).
      * @param rowId the id for the new row. The app chooses it, one above every id in use.
      * @param derivedId the id for the card side, used only when one is made. Not [rowId].
      * @param byHand what you set by hand on this SMS's row, kept from before when the SMS is
@@ -149,30 +154,28 @@ class LedgerPipeline(
         derivedByHand: ByHand = ByHand.NONE,
     ): LedgerUpdate {
         require(rowId != derivedId) { "A new row and its card side need different ids" }
-        val recent = recentRows(rows, sms.receivedAt)
-        require(recent.none { it.entry.id == rowId || it.entry.id == derivedId }) { "The ids for new rows are already in use" }
-        require(recent.none { it.entry.rawSmsId == sms.rawSmsId }) { "This SMS is in the ledger already; rebuild to read it again" }
+        val inLookback = recentRows(rows, sms.receivedAt)
+        require(inLookback.none { it.entry.id == rowId || it.entry.id == derivedId }) { "The ids for new rows are already in use" }
+        require(inLookback.none { it.entry.rawSmsId == sms.rawSmsId }) { "This SMS is in the ledger already; rebuild to read it again" }
+        val recent = inLookback.filter { !it.keptAside && !it.entry.isManual }
         val recentEntries = recent.map { it.entry }
         val txn = sms.txn
 
-        // 1 and 2, then what you set by hand: your kind, your link, and whether the row counts.
+        // 1 and 2, then what you set by hand: your kind and your link.
         val match = matchAccount(sms.bank, txn.instrument, txn.accountDigits, context.accounts)
         val account = match.accountOrNull
         val decision = resolveKind(txn, account, context)
         val entry = LedgerEntry.fromParsed(rowId, sms.rawSmsId, sms.bank, txn, sms.receivedAt, account, decision.kind)
         var row = withHand(LedgerRow(entry, decision.reason, decision.sure, byHand = byHand))
 
-        // 3. A row you counted by hand is no duplicate, whatever it repeats.
-        val earlier = if (byHand.counted == true) null else findDuplicate(row.entry, recentEntries)
-        // An SMS stored after newer rows may repeat one of them, unless you counted that one by hand.
-        // A sure match sets this SMS aside, since the newer row already counts. A possible one is
-        // asked on the newer row, as it would be had the two come in order, so a rebuild asks the
-        // same question and your answer still fits it.
-        val later = if (byHand.counted == true || earlier != null) {
-            null
-        } else {
-            findLaterDuplicate(row.entry, recent.filter { it.byHand.counted != true }.map { it.entry })
-        }
+        // 3. Checked whether or not you counted the row, so it keeps its duplicate record: what you
+        // said changes only whether it counts (decision 37).
+        val earlier = findDuplicate(row.entry, recentEntries)
+        // An SMS stored after newer rows may repeat one of them. A sure match sets this SMS aside,
+        // since the newer row already counts. A possible one is asked on the newer row, as it would
+        // be had the two come in order, so a rebuild asks the same question and your answer still
+        // fits it.
+        val later = if (earlier != null) null else findLaterDuplicate(row.entry, recentEntries)
         val duplicate = earlier ?: later?.takeIf { it.sure }
         row = row.copy(duplicate = duplicate)
         val changed = mutableListOf<LedgerRow>()
@@ -183,15 +186,16 @@ class LedgerPipeline(
         var pair: EntryPair? = null
         var leg: DerivedCardLeg? = null
         var refill: Refill? = null
-        if (duplicate != null && (duplicate.sure || row.entry.excluded)) {
-            // A sure duplicate, or one you set aside, fills in the row it repeats.
+        if (duplicate?.sure == true) {
+            // A sure duplicate is set aside, and fills in the row it repeats.
             row = row.copy(entry = row.entry.copy(excluded = true))
             refillOriginal(duplicate.originalId, txn, recent, recentEntries)?.let { refilled ->
                 refill = refilled.refill
                 changed += refilled.rows
             }
-        } else if (!row.entry.excluded && byHand.link == null) {
-            // A possible duplicate stays in the ledger like any other row until you answer the review.
+        } else if (byHand.link == null) {
+            // A possible duplicate stays in the ledger like any other row until you answer the review,
+            // and a row you said does not count keeps its other side all the same (decision 37).
             // Rows you linked or unlinked by hand are nobody's other side.
             val candidates = recent.filter { it.byHand.link == null }
             // 4.
@@ -214,41 +218,100 @@ class LedgerPipeline(
 
     /**
      * [row] worked out again after you set something by hand on it, which the app has just saved in
-     * [LedgerRow.byHand]: your kind, your link or unlink, whether it counts, and your category, and
-     * then why it waits for review. An unlinked row that a transfer or card bill pair gave its kind
-     * gets its kind from the kind rules again.
+     * [LedgerRow.byHand]: your kind, your link or unlink, and your category, and then why it waits
+     * for review, which also follows whether you counted it ([counts]). An unlinked row that a
+     * transfer or card bill pair gave its kind gets its kind from the kind rules again.
+     *
+     * A row kept set aside ([LedgerRow.keptAside]) stays set aside: your kind and category apply,
+     * but whether it counts and its links wait until the pipeline makes the row again (decision 38).
      *
      * It changes this row only. Save it on both rows of a link you make or break, and [refresh]
      * both. What that frees or takes from other rows, a card side you unlinked, and a value you
      * clear, wait for the next [rebuild].
      */
-    fun refresh(row: LedgerRow): LedgerRow = finish(withHand(row))
+    fun refresh(row: LedgerRow): LedgerRow = if (row.keptAside) setAside(row) else finish(withHand(row))
 
     /**
-     * [row], whose SMS is no longer a transaction (as after a parser update), kept for what you set
-     * on it (decision 4): set aside, so it counts nowhere and waits for no review, linked to nothing,
-     * and with the reason as its kind reason. A link you made from it goes, as it would if the row
-     * were deleted; the rest of what you set stays. The app keeps a row like this in place of
-     * deleting it, and [rebuild] keeps it the same way until its SMS reads as a transaction again,
-     * when the row is worked out from the SMS once more, with its id and what you set. When nothing
-     * you set is left on the result ([LedgerRow.byHand] is [ByHand.NONE]), as when you only linked
-     * the row, both delete it instead.
+     * [row], which the pipeline no longer makes, kept for what you set on it (decisions 4 and 38):
+     * its SMS is no longer a transaction (as after a parser update), or it is a card side no longer
+     * made from its SMS. It is kept set aside ([LedgerRow.keptAside]): it counts nowhere, shows in
+     * no list, waits for no review and is linked to nothing, with the reason as its kind reason
+     * unless you set the kind. A link you made from it goes, as it would if the row were deleted;
+     * the rest of what you set stays. The app keeps a row like this in place of deleting it, and
+     * [rebuild] keeps it the same way until the pipeline makes the row again (the same SMS, and the
+     * same card side or not), when it is worked out once more, with its id and what you set. When
+     * you set nothing on it besides a link ([ByHand.setsMoreThanLink] is false), both delete it
+     * instead.
      */
     fun setAside(row: LedgerRow): LedgerRow {
         val hand = if (row.byHand.link is HandLink.LinkedTo) row.byHand.copy(link = null) else row.byHand
-        return finish(
-            row.copy(
-                entry = row.entry.copy(excluded = true, linkedId = null),
-                kindReason = NO_LONGER_A_TRANSACTION,
-                link = null,
-                duplicate = null,
-                byHand = hand,
-            ),
+        val aside = row.copy(
+            entry = row.entry.copy(excluded = true, linkedId = null),
+            kindReason = NO_LONGER_MADE,
+            link = null,
+            duplicate = null,
+            byHand = hand,
+            keptAside = true,
         )
+        return finish(withHandKind(aside))
     }
 
-    /** [row] with your link or unlink, then your kind and whether it counts (see [ByHand]). */
-    private fun withHand(row: LedgerRow): LedgerRow = withHandKindAndCount(withHandLink(row))
+    /**
+     * [row] freed from its other side, because that row is now linked by hand to another one
+     * (decision 39): your link on it is cleared, to nothing rather than to [HandLink.Unlinked], which
+     * would be your word that it has no other side, and so is its current link. A kind the pair gave
+     * it goes back to the kind rules, as in an unlink. Save it in the same edit as the new link, so
+     * no row stays linked to a row that is linked elsewhere; the rebuild that follows may pair it
+     * again.
+     */
+    fun freed(row: LedgerRow): LedgerRow {
+        val loose = row.copy(byHand = row.byHand.copy(link = null))
+        return if (loose.keptAside) setAside(loose) else finish(withHandKind(unlinked(loose)))
+    }
+
+    /**
+     * True while the card side derived from [bankRow] is still made, once you changed something by
+     * hand on the bank row: [add] derives one only for a bank credit you did not link or unlink by
+     * hand, and [deriveCardLeg] only while its kind is a transfer between your accounts. When this
+     * is false the card side is no longer made, and the edit treats it as the next rebuild will
+     * (decision 37): set aside ([setAside]) when you set something on it besides a link, else gone.
+     */
+    fun keepsCardSide(bankRow: LedgerRow): Boolean = bankRow.byHand.link == null && bankRow.entry.kind == Kind.SELF_TRANSFER
+
+    /**
+     * A cash spend you entered with Quick add (decisions 20 and 42): a row of its own with no SMS,
+     * in your cash account when you have exactly one. Its amount is what you typed, never a guess
+     * (CLAUDE.md rule 3), and its category the one you chose. It counts like any spend, and you can
+     * change its category, note and whether it counts like any other row's. [add] never takes it
+     * as a duplicate, the row one repeats, or a pair side, and [rebuild] keeps it.
+     *
+     * @param id the row's id: the app chooses it, one above every id in use.
+     * @param amountPaise what you typed, in paise, more than zero.
+     * @param date the day you spent it.
+     * @param enteredAt when you entered it. It stands where an SMS's arrival time would.
+     * @param categoryKey the category you chose.
+     */
+    fun cashSpend(id: Long, amountPaise: Long, date: LocalDate, enteredAt: Instant, categoryKey: String): LedgerRow {
+        require(amountPaise > 0) { "A cash spend is more than zero" }
+        val cash = context.accounts.singleOrNull { it.type == AccountType.CASH && !it.archived }
+        val entry = LedgerEntry(
+            id = id,
+            rawSmsId = null,
+            bank = null,
+            accountId = cash?.id,
+            accountType = cash?.type,
+            accountDigits = null,
+            amountPaise = amountPaise,
+            direction = Direction.DEBIT,
+            kind = Kind.SPEND,
+            date = date,
+            receivedAt = enteredAt,
+        )
+        return finish(LedgerRow(entry, YOU_ENTERED_THIS, kindSure = true, byHand = ByHand(categoryKey = categoryKey)))
+    }
+
+    /** [row] with your link or unlink, then your kind (see [ByHand]). Whether you counted it changes only [counts]. */
+    private fun withHand(row: LedgerRow): LedgerRow = withHandKind(withHandLink(row))
 
     private fun withHandLink(row: LedgerRow): LedgerRow = when (val link = row.byHand.link) {
         is HandLink.LinkedTo -> row.copy(entry = row.entry.copy(linkedId = link.id), link = RowLink(null, PairStrength.STRONG, YOU_LINKED))
@@ -256,17 +319,10 @@ class LedgerPipeline(
         null -> row
     }
 
-    private fun withHandKindAndCount(row: LedgerRow): LedgerRow {
-        val hand = row.byHand
-        var result = row
-        if (hand.kind != null) result = result.copy(entry = result.entry.copy(kind = hand.kind), kindReason = YOU_SET_THIS, kindSure = true)
-        // `when` on a Boolean? must handle true, false and null.
-        result = when (hand.counted) {
-            true -> result.copy(entry = result.entry.copy(excluded = false), duplicate = null)
-            false -> result.copy(entry = result.entry.copy(excluded = true))
-            null -> result
-        }
-        return result
+    /** [row] with the kind you set, sure, with the reason "You set this"; as it is when you set none. */
+    private fun withHandKind(row: LedgerRow): LedgerRow {
+        val kind = row.byHand.kind ?: return row
+        return row.copy(entry = row.entry.copy(kind = kind), kindReason = YOU_SET_THIS, kindSure = true)
     }
 
     /**
@@ -287,7 +343,9 @@ class LedgerPipeline(
      * waits for review. History waits for nothing (decision 8).
      */
     private fun finish(row: LedgerRow): LedgerRow {
-        val categorised = row.copy(category = categoryOf(row))
+        // Whether its card or account is one of yours comes first: a row that is not counts
+        // nowhere, so it waits for no review (decision 26).
+        val categorised = row.copy(notAdded = isNotAdded(row.entry, context.accounts), category = categoryOf(row))
         return categorised.copy(review = if (isHistory(categorised.entry)) emptySet() else reviewReasons(categorised))
     }
 
@@ -325,55 +383,74 @@ class LedgerPipeline(
      * arrived at the same moment go in the order of their ids, as [findDuplicate] expects of copies
      * of one SMS; new ones, whose ids are higher, come last.
      *
-     * Three things keep what you set by hand where you set it:
+     * Three things keep what you set by hand where you set it (decisions 37 and 38):
      * - An SMS that was set aside because a newer row already counted the same money (it was stored
      *   late, see [findLaterDuplicate]) goes in right after that newer row's SMS when you set
-     *   something on the newer row. In arrival order the older SMS would count instead, and the row
-     *   you set things on would be set aside.
-     * - The row of an SMS that is no longer a transaction stays, set aside ([setAside]), when you
-     *   set something on it besides a link to another row (that link goes). Otherwise it goes.
+     *   something on either row, or on the newer row's card side. In arrival order the older SMS
+     *   would count instead, and the row you set things on would be set aside.
+     * - A row the pipeline no longer makes, because its SMS is no longer a transaction or its card
+     *   side is no longer made, stays, set aside ([setAside]), when you set something on it besides
+     *   a link to another row (that link goes). Otherwise it goes.
      * - A link you made by hand to a row that goes, or is set aside, goes too, as the database
      *   clears it when that row is deleted; the rows are then worked out again without it, so the
      *   row that had it is free to pair again.
+     *
+     * A row you entered by hand ([LedgerEntry.isManual]) has no SMS, so the rebuild keeps it as it
+     * is, with what you set on it (decision 42): only its links follow the rule above, and its
+     * category and review reasons are worked out again like every row's. It is never a duplicate,
+     * the row one repeats, or one side of a pair the rules find.
      *
      * The app saves the result in one database transaction, with its foreign key checks deferred
      * to the end of it: save [Rebuilt.rows] over the stored rows with the same ids, insert the
      * others, and delete [Rebuilt.removedIds].
      *
      * @param transactions every SMS transaction, each SMS once, in any order.
-     * @param oldRows the rows stored now, from SMS: for their ids and what you set on them. Empty
-     *   for a first build. At most one row per SMS, and one card side.
+     * @param oldRows the rows stored now: for their ids and what you set on them, and the rows you
+     *   entered by hand, to keep. Empty for a first build. At most one row per SMS, and one card side.
      * @param nextId the id for the first new row: above every id in use, so above every id in [oldRows].
      */
     fun rebuild(transactions: List<SmsTransaction>, oldRows: List<LedgerRow> = emptyList(), nextId: Long = 1): Rebuilt {
         require(transactions.distinctBy { it.rawSmsId }.size == transactions.size) { "Each SMS goes in once" }
         require(oldRows.all { it.entry.id < nextId }) { "New ids must start above every id in use" }
         require(oldRows.distinctBy { it.entry.id }.size == oldRows.size) { "Two old rows have the same id" }
-        val smsIds = transactions.map { it.rawSmsId }.toSet()
-        // Filtered after setAside: a row you only linked to another row keeps nothing once that link goes.
-        val kept = oldRows.filter { it.entry.rawSmsId !in smsIds }.map(::setAside).filter { it.byHand != ByHand.NONE }
-        val oldIds = oldRows.map { it.entry.id }.toSet()
+        // `partition` splits a list in two: the rows you entered by hand, and the rows from SMS.
+        val (manual, fromSms) = oldRows.partition { it.entry.isManual }
+        val smsRowIds = fromSms.map { it.entry.id }.toSet()
 
-        var old = oldRows
+        var old = fromSms
+        var yours = manual
         while (true) {
             val rows = build(transactions, old, nextId)
+            val entered = yours.map(::keptAsEntered)
             // The old rows this pass does not make: their SMS is no longer a transaction, or no card
-            // side is made for it now. Each pass drops at least one link, so this loop ends.
-            val gone = oldIds - rows.map { it.entry.id }.toSet()
-            val dangling = rows.filter { it.handLinkedId in gone }.map { it.entry.id }.toSet()
+            // side is made for it now. A link you made to one goes. Each pass drops at least one
+            // link, so this loop ends.
+            val notMade = smsRowIds - rows.map { it.entry.id }.toSet()
+            val dangling = (rows + entered).filter { it.handLinkedId in notMade }.map { it.entry.id }.toSet()
             if (dangling.isEmpty()) {
-                val all = rows + kept
-                return Rebuilt(all, gone - kept.map { it.entry.id }.toSet())
+                // Filtered after setAside: a row you only linked to another row keeps nothing once that link goes.
+                val kept = old.filter { it.entry.id in notMade }.map(::setAside).filter { it.byHand.setsMoreThanLink }
+                return Rebuilt(rows + entered + kept, notMade - kept.map { it.entry.id }.toSet())
             }
-            old = old.map { if (it.entry.id in dangling) it.copy(byHand = it.byHand.copy(link = null)) else it }
+            // A function inside a function, used on both lists below.
+            fun withoutDanglingLink(row: LedgerRow) = if (row.entry.id in dangling) row.copy(byHand = row.byHand.copy(link = null)) else row
+            old = old.map(::withoutDanglingLink)
+            yours = yours.map(::withoutDanglingLink)
         }
     }
+
+    /**
+     * A row you entered by hand, as a rebuild keeps it: as it is, linked only where you linked it,
+     * with your kind, and with its category and review reasons worked out again (decision 42).
+     */
+    private fun keptAsEntered(row: LedgerRow): LedgerRow =
+        finish(withHand(row.copy(entry = row.entry.copy(linkedId = null), link = null)))
 
     /** One pass of [rebuild]: every transaction added to an empty ledger, in [rebuildOrder], keeping each old row's id and what you set on it. */
     private fun build(transactions: List<SmsTransaction>, oldRows: List<LedgerRow>, nextId: Long): List<LedgerRow> {
         // `associateBy` makes a map from each row's SMS to the row, like Object.fromEntries in JavaScript.
-        val ownRows = oldRows.filter { !it.entry.derived }.associateBy { it.entry.rawSmsId }
-        val cardSides = oldRows.filter { it.entry.derived }.associateBy { it.entry.rawSmsId }
+        val ownRows = oldRows.filter { !it.entry.derived }.associateBy(::smsOf)
+        val cardSides = oldRows.filter { it.entry.derived }.associateBy(::smsOf)
         require(ownRows.size + cardSides.size == oldRows.size) { "An SMS has two old rows of the same sort" }
 
         val builder = LedgerBuilder(this, nextId)
@@ -388,7 +465,9 @@ class LedgerPipeline(
     /**
      * [transactions] in the order [rebuild] adds them: by the time each SMS arrived, then by the
      * kept id of its row ([ownRows], each SMS's own old row), new ones last. An older SMS set aside
-     * for a newer row you set something on goes right after that row's SMS instead (see [rebuild]).
+     * as a sure duplicate of a newer row goes right after that row's SMS instead when either row,
+     * or the newer row's card side, carries something you set (see [rebuild]): the stored direction
+     * of the pair stays (decision 37). The record of the pair itself is found again, never copied.
      */
     private fun rebuildOrder(transactions: List<SmsTransaction>, ownRows: Map<Long, LedgerRow>, oldRows: List<LedgerRow>): List<SmsTransaction> {
         val byTime = transactions.sortedWith(
@@ -396,14 +475,17 @@ class LedgerPipeline(
         )
         val smsIds = transactions.map { it.rawSmsId }.toSet()
         val byId = oldRows.associateBy { it.entry.id }
+        val cardSides = oldRows.filter { it.entry.derived }.associateBy(::smsOf)
         // Each older SMS that waits, with the SMS of the newer row it repeats.
         val waitsFor = HashMap<Long, Long>()
         for (row in ownRows.values) {
             val duplicate = row.duplicate ?: continue
             val newer = byId[duplicate.originalId] ?: continue
-            val keepsYours = duplicate.sure && row.entry.excluded && !newer.entry.derived && isBefore(row.entry, newer.entry) &&
-                newer.byHand != ByHand.NONE && newer.entry.rawSmsId in smsIds
-            if (keepsYours) waitsFor[row.entry.rawSmsId] = newer.entry.rawSmsId
+            val newerSms = smsOf(newer)
+            val laterOriginal = duplicate.sure && !newer.entry.derived && isBefore(row.entry, newer.entry) && newerSms in smsIds
+            // `listOfNotNull` leaves out the card side when the newer row has none.
+            val yours = listOfNotNull(row, newer, cardSides[newerSms]).any { it.byHand != ByHand.NONE }
+            if (laterOriginal && yours) waitsFor[smsOf(row)] = newerSms
         }
         if (waitsFor.isEmpty()) return byTime
 
@@ -527,8 +609,8 @@ class LedgerPipeline(
 
     /**
      * The bank credit [bankRow] linked with its derived card side, then the card side itself, with
-     * what you set on it, [cardByHand]. It takes your kind and whether it counts, but it always stays
-     * linked with its bank row: unlink the bank row to be rid of it.
+     * what you set on it, [cardByHand]. It takes your kind, but it always stays linked with its bank
+     * row: unlink the bank row to be rid of it.
      */
     private fun derivedRows(bankRow: LedgerRow, leg: DerivedCardLeg, cardByHand: ByHand): List<LedgerRow> {
         val bankSide = bankRow.copy(
@@ -542,7 +624,7 @@ class LedgerPipeline(
             link = RowLink(null, PairStrength.STRONG, "Made by Kanakku from the bank account's SMS, and linked with it"),
             byHand = cardByHand,
         )
-        return listOf(bankSide, withHandKindAndCount(cardSide))
+        return listOf(bankSide, withHandKind(cardSide))
     }
 
     // A companion object holds what belongs to the class rather than to one pipeline, like a static
@@ -590,8 +672,11 @@ data class Rebuilt(val rows: List<LedgerRow>, val removedIds: Set<Long>)
 private const val YOU_SET_THIS = "You set this"
 
 /** The kind reason of a row kept, set aside, for what you set on it ([LedgerPipeline.setAside]). */
-private const val NO_LONGER_A_TRANSACTION =
-    "Kanakku no longer reads this SMS as money moving, so this row counts nowhere. It is kept for what you set on it"
+private const val NO_LONGER_MADE =
+    "Kanakku no longer makes this row from its SMS, so it counts nowhere. It is kept for what you set on it"
+
+/** The kind reason of a cash spend you entered ([LedgerPipeline.cashSpend]). */
+private const val YOU_ENTERED_THIS = "You entered this cash spend"
 
 /** The link reason of a row you linked by hand. */
 private const val YOU_LINKED = "You linked these"
@@ -601,6 +686,9 @@ private const val YOU_CHOSE = "You chose this category"
 
 /** The score of a category you chose: as sure as a rule. */
 private const val MANUAL_SCORE = 1.0
+
+/** The SMS of [row], a row read from one: never a row you entered by hand, which [LedgerPipeline.rebuild] keeps apart. */
+private fun smsOf(row: LedgerRow): Long = row.entry.rawSmsId ?: error("A row you entered by hand has no SMS")
 
 /** The row with [id] among [rows], which the steps found it in. */
 private fun rowWithId(rows: List<LedgerRow>, id: Long): LedgerRow = rows.first { it.entry.id == id }

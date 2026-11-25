@@ -10,8 +10,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -193,6 +196,34 @@ internal fun RowText(title: String, subtitle: String?, modifier: Modifier = Modi
                 overflow = TextOverflow.Ellipsis,
             )
         }
+    }
+}
+
+/**
+ * One choice of a set, such as a sheet's: a radio button and its words, 48 dp tall. The whole row
+ * is the button. Put the rows in a Column with `Modifier.selectableGroup()`, so a screen reader
+ * hears them as one set.
+ */
+@Composable
+fun RadioRow(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = KanakkuSizes.touchTarget)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        RadioButton(
+            selected = selected,
+            // Null: the row handles the tap, so the button alone is not a second target.
+            onClick = null,
+            colors = RadioButtonDefaults.colors(
+                selectedColor = KanakkuTheme.colors.ink,
+                unselectedColor = KanakkuTheme.colors.ink3,
+            ),
+        )
+        Text(text = text, style = KanakkuType.body, color = KanakkuTheme.colors.ink)
     }
 }
 

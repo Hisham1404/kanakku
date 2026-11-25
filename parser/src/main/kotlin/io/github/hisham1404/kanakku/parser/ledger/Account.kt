@@ -14,6 +14,8 @@ import io.github.hisham1404.kanakku.parser.Bank
  *   them. Null when you have not entered any, and for cash.
  * @property cardDigits the last digits of each debit card on a bank account, so a debit card
  *   payment finds its account. Always empty for credit cards and cash.
+ * @property archived true for an account you archived. The ledger rules still see it, so its rows
+ *   keep it as their account, but they count nowhere until you restore it (decision 26, [isNotAdded]).
  */
 data class Account(
     val id: Long,
@@ -22,6 +24,7 @@ data class Account(
     val type: AccountType,
     val digits: String? = null,
     val cardDigits: List<String> = emptyList(),
+    val archived: Boolean = false,
 ) {
     // init runs whenever an Account is made, so a bad one fails at once instead of matching wrongly later.
     // The messages name no digits, so a failure never prints an account number.

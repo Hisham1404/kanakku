@@ -309,6 +309,22 @@ class KindResolutionTest {
     }
 
     @Test
+    fun `g - digits that an account you archived shares with one you use name the one you use`() {
+        // You archived the joint account, ending 778, and use one ending 6778, so "XXX778" fits both (decision 26).
+        val archivedJoint = joint.copy(archived = true)
+        val withArchived = context.copy(accounts = context.accounts.map { if (it == joint) archivedJoint else it })
+        val second = Account(9, "SBI second", Bank.SBI, AccountType.BANK_ACCOUNT, "6778")
+        val t = bankDebit("XXX778", setOf(TxnHint.COUNTERPARTY_IS_ACCOUNT))
+
+        val d = decide(t, ICICI_SAVINGS, withArchived.copy(accounts = withArchived.accounts + second))
+        assertDecision(Kind.SELF_TRANSFER, true, KindRule.OWN_ACCOUNT, d)
+        assertEquals(second, d.ownAccount)
+
+        // With no other account that fits, the one you archived is still yours.
+        assertEquals(archivedJoint, decide(t, ICICI_SAVINGS, withArchived).ownAccount)
+    }
+
+    @Test
     fun `g - a bank debit whose digits match a card and another account goes to review`() {
         // The ICICI card ends 4001 and this account 5001, so "XXX001" fits both: it may have paid the card's bill.
         val second = Account(9, "SBI second", Bank.SBI, AccountType.BANK_ACCOUNT, "5001")

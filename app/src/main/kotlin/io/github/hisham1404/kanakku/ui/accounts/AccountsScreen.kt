@@ -6,10 +6,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -26,7 +31,10 @@ import io.github.hisham1404.kanakku.ui.components.AmountColumn
 import io.github.hisham1404.kanakku.ui.components.CardAccountRow
 import io.github.hisham1404.kanakku.ui.components.KanakkuListRow
 import io.github.hisham1404.kanakku.ui.components.KanakkuScreenPreviews
+import io.github.hisham1404.kanakku.ui.components.KanakkuSnackbarHost
+import io.github.hisham1404.kanakku.ui.components.LoadingState
 import io.github.hisham1404.kanakku.ui.components.OverdueCardBlock
+import io.github.hisham1404.kanakku.ui.components.SaveFailedMessage
 import io.github.hisham1404.kanakku.ui.components.SectionHeading
 import io.github.hisham1404.kanakku.ui.components.StatusText
 import io.github.hisham1404.kanakku.ui.components.TabScreen
@@ -51,7 +59,8 @@ import java.time.LocalDate
 
 /**
  * The Accounts tab as the navigation shows it: it reads [AccountsViewModel] and hands the state
- * to the stateless [AccountsScreen].
+ * to the stateless [AccountsScreen]. "Mark paid" marks the bill at once and offers Undo in a
+ * short message (decision 21); a mark that cannot be saved says so instead (decision 41).
  */
 @Composable
 fun AccountsRoute(
@@ -61,14 +70,32 @@ fun AccountsRoute(
 ) {
     // The StateFlow becomes Compose state; `by` reads its current value.
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val saveFailed by viewModel.saveFailed.collectAsStateWithLifecycle()
+    val justPaid by viewModel.justPaid.collectAsStateWithLifecycle()
+    // The queue of short messages at the bottom; remember keeps it between redraws.
+    val snackbarHostState = remember { SnackbarHostState() }
+    SaveFailedMessage(saveFailed, snackbarHostState, onShown = viewModel::clearSaveFailed)
+    val markedPaid = stringResource(R.string.card_marked_paid)
+    val undo = stringResource(R.string.undo)
+    // Runs each time a bill is marked paid: the message waits for Undo, or for its time to end.
+    LaunchedEffect(justPaid) {
+        if (justPaid == null) return@LaunchedEffect
+        val result = snackbarHostState.showSnackbar(
+            message = markedPaid,
+            actionLabel = undo,
+            duration = SnackbarDuration.Long,
+        )
+        if (result == SnackbarResult.ActionPerformed) viewModel.undoMarkPaid() else viewModel.undoOfferEnded()
+    }
     AccountsScreen(
         state = state,
         onSelectTab = onSelectTab,
-        // A card's or an account's own screen, and marking a bill paid, are not built yet.
+        // A card's or an account's own screen is not built yet.
         onOpenCard = {},
-        onMarkPaid = {},
+        onMarkPaid = viewModel::markPaid,
         onOpenBankAccount = {},
         modifier = modifier,
+        snackbarHost = { KanakkuSnackbarHost(snackbarHostState) },
     )
 }
 
@@ -78,7 +105,8 @@ fun AccountsRoute(
  *
  * Stateless: it draws [state] and reports taps through the lambdas.
  *
- * @param state what to show, or null while the ledger loads.
+ * @param state what to show, or null while the ledger loads (then a quiet "Loading").
+ * @param snackbarHost where short messages show, such as "Bill marked paid" with Undo.
  */
 @Composable
 fun AccountsScreen(
@@ -88,12 +116,14 @@ fun AccountsScreen(
     onMarkPaid: (cardId: Long) -> Unit,
     onOpenBankAccount: (accountId: Long) -> Unit,
     modifier: Modifier = Modifier,
+    snackbarHost: @Composable () -> Unit = {},
 ) {
     TabScreen(
         selectedTab = MainTab.Accounts,
         onSelectTab = onSelectTab,
         modifier = modifier,
         topBar = { TabTitleRow(title = stringResource(R.string.tab_accounts)) },
+        snackbarHost = snackbarHost,
     ) { padding ->
         if (state != null) {
             AccountsContent(
@@ -103,6 +133,8 @@ fun AccountsScreen(
                 onMarkPaid = onMarkPaid,
                 onOpenBankAccount = onOpenBankAccount,
             )
+        } else {
+            LoadingState(Modifier.padding(padding))
         }
     }
 }
@@ -172,11 +204,12 @@ private fun AccountsContent(
                 // No chevron: the balance ends at the right gutter, as amounts do everywhere.
                 KanakkuListRow(
                     title = account.name,
-                    subtitle = stringResource(R.string.balance_as_of, account.asOf),
+                    subtitle = account.asOf?.let { stringResource(R.string.balance_as_of, it) }
+                        ?: stringResource(R.string.balance_not_known),
                     onClick = { onOpenBankAccount(account.accountId) },
                     leadingGlyph = KanakkuGlyphs.Bank,
                     showDivider = index > 0,
-                    trailing = { AmountColumn(amount = DisplayAmount.Rupees(account.balancePaise)) },
+                    trailing = { account.balancePaise?.let { AmountColumn(amount = DisplayAmount.Rupees(it)) } },
                 )
             }
         }
@@ -228,13 +261,19 @@ private fun billFact(card: CardAccountItem): StatusText = when (val bill = card.
     // LastBill is a sealed interface, so this `when` must cover each kind; the compiler checks.
     is LastBill.Due -> {
         val amount = inlineMoney(bill.amountPaise)
-        val days = card.daysOverdue.toInt()
+        val dueOn = bill.dueOn
+        val days = card.daysOverdue?.toInt()
         when {
+            // No due date in the SMS and no due day on the card.
+            dueOn == null || days == null -> StatusText(
+                text = stringResource(R.string.card_due_no_date, amount),
+                glyph = KanakkuGlyphs.Clock,
+            )
             days > 0 -> StatusText(
                 text = stringResource(
                     R.string.card_due_overdue,
                     amount,
-                    shortDate(bill.dueOn),
+                    shortDate(dueOn),
                     pluralStringResource(R.plurals.days_overdue, days, days),
                 ),
                 glyph = KanakkuGlyphs.Alert,
@@ -245,7 +284,7 @@ private fun billFact(card: CardAccountItem): StatusText = when (val bill = card.
                 glyph = KanakkuGlyphs.Clock,
             )
             else -> StatusText(
-                text = stringResource(R.string.card_due_on, amount, shortDate(bill.dueOn)),
+                text = stringResource(R.string.card_due_on, amount, shortDate(dueOn)),
                 glyph = KanakkuGlyphs.Clock,
             )
         }
@@ -259,7 +298,8 @@ private fun billFact(card: CardAccountItem): StatusText = when (val bill = card.
         glyph = KanakkuGlyphs.Check,
     )
     LastBill.Awaiting -> StatusText(
-        text = stringResource(R.string.card_awaiting_statement, shortDate(card.nextStatementOn)),
+        text = card.nextStatementOn?.let { stringResource(R.string.card_awaiting_statement, shortDate(it)) }
+            ?: stringResource(R.string.card_awaiting_statement_no_date),
         glyph = KanakkuGlyphs.Clock,
     )
 }
@@ -280,7 +320,8 @@ private fun unbilledFact(card: CardAccountItem): StatusText {
             formatForeign(foreign.currencyCode, foreign.minorUnits, KanakkuTheme.hideAmounts),
         )
     } else {
-        stringResource(R.string.card_unbilled, unbilled, shortDate(card.nextStatementOn))
+        card.nextStatementOn?.let { stringResource(R.string.card_unbilled, unbilled, shortDate(it)) }
+            ?: stringResource(R.string.card_unbilled_no_date, unbilled)
     }
     return StatusText(text = text, glyph = KanakkuGlyphs.Calendar)
 }

@@ -41,6 +41,9 @@ class CatchUpWorker(context: Context, params: WorkerParameters) : CoroutineWorke
                 container.inboxScanner.catchUp()
                 queueWaitingMessages(container)
             }
+            // Once the first full scan is done, the accounts it found become yours, once (decision
+            // 26). A catch-up does it too, for a first scan that ended before it could.
+            container.foundAccounts.createOnce()
             Result.success()
         } catch (e: CancellationException) {
             throw e // Android stopped the work; WorkManager runs it again later

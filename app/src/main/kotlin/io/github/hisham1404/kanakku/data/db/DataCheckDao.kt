@@ -19,7 +19,6 @@ data class StatusCount(
  * Counts over the ledger and the messages, for the data check.
  *
  * @property transactions every ledger row, typed ones included.
- * @property sureDuplicates rows set aside as a repeat of another alert (excluded).
  * @property possibleDuplicates rows that may repeat another, kept for review.
  * @property derivedSides card sides the ledger made itself, from a bank credit (decision 5).
  * @property failedSaves messages whose last save failed; at the third failure, one waiting for its
@@ -27,10 +26,24 @@ data class StatusCount(
  */
 data class LedgerCounts(
     val transactions: Int,
-    @ColumnInfo(name = "sure_duplicates") val sureDuplicates: Int,
     @ColumnInfo(name = "possible_duplicates") val possibleDuplicates: Int,
     @ColumnInfo(name = "derived_sides") val derivedSides: Int,
     @ColumnInfo(name = "failed_saves") val failedSaves: Int,
+)
+
+/**
+ * What the counting rule reads of one row the ledger set aside (excluded), and whether the row
+ * carries a sure duplicate record: flags only, no amount and no name (see [DataCheckDao.setAsideFlags]).
+ *
+ * @property keptAside the row is kept set aside (decision 38).
+ * @property handCounted what you said about counting it, or null.
+ * @property duplicateSure true when it repeats another alert for sure, false when it may, null when
+ *   it repeats none.
+ */
+data class SetAsideFlags(
+    @ColumnInfo(name = "kept_aside") val keptAside: Boolean,
+    @ColumnInfo(name = "hand_counted") val handCounted: Boolean?,
+    @ColumnInfo(name = "duplicate_sure") val duplicateSure: Boolean?,
 )
 
 /** How many pairs the ledger made of one type and strength, each pair counted once. */
@@ -50,16 +63,23 @@ interface DataCheckDao {
     @Query("SELECT parse_status, COUNT(*) AS count FROM raw_messages GROUP BY parse_status")
     fun messagesByStatus(): Flow<List<StatusCount>>
 
-    /** The ledger's counts, in one row. A duplicate is counted as the private ledger report counts it. */
+    /** The ledger's counts, in one row. */
     @Query(
         "SELECT " +
             "(SELECT COUNT(*) FROM transactions) AS transactions, " +
-            "(SELECT COUNT(*) FROM transactions WHERE duplicate_sure = 1) AS sure_duplicates, " +
             "(SELECT COUNT(*) FROM transactions WHERE duplicate_sure = 0) AS possible_duplicates, " +
             "(SELECT COUNT(*) FROM transactions WHERE derived = 1) AS derived_sides, " +
             "(SELECT COUNT(*) FROM raw_messages WHERE failure_reason IS NOT NULL) AS failed_saves",
     )
     fun ledgerCounts(): Flow<LedgerCounts>
+
+    /**
+     * The flags of every row the ledger set aside (excluded): sure duplicates, those you counted
+     * again included, and rows kept set aside. DataCheck.from sorts them with the parser's
+     * counting rule (decision 40), so the data check and the screens agree on what counts.
+     */
+    @Query("SELECT kept_aside, hand_counted, duplicate_sure FROM transactions WHERE excluded = 1")
+    fun setAsideFlags(): Flow<List<SetAsideFlags>>
 
     /**
      * Pairs by type and strength. A pair links two rows to each other, both with its type, so it is

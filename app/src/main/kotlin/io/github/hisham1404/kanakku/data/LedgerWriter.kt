@@ -12,6 +12,8 @@ import io.github.hisham1404.kanakku.parser.ledger.LedgerEntry
 import io.github.hisham1404.kanakku.parser.ledger.LedgerPipeline
 import io.github.hisham1404.kanakku.parser.ledger.LedgerRow
 import io.github.hisham1404.kanakku.parser.ledger.SmsTransaction
+import java.time.Instant
+import java.time.LocalDate
 
 /**
  * Saves what the parser's LedgerPipeline decides, one database transaction per message: the
@@ -74,10 +76,25 @@ class LedgerWriter(
      *
      * [forget] are stored messages the parser now reads as OTPs, or as not financial at all: they go
      * first, with everything read from them (CLAUDE.md rule 5), in the same database transaction.
+     *
+     * [statuses] are the new statuses of stored messages that no longer read as transactions. They
+     * are saved in the same database transaction as the rows the rebuild sets aside (decision 38),
+     * so no message stays marked TRANSACTION without a row that counts, even when the rebuild runs
+     * before the message is read again: the lookback of a new message never finds those rows. Only
+     * the status is saved: the parser set and version stay, so the message is still read again in
+     * full, card statement and all, when its turn comes (ParserUpgrade).
      */
-    suspend fun rebuild(transactions: List<SmsTransaction>, pipeline: LedgerPipeline, answers: String, forget: List<Long> = emptyList()) = inTransaction {
+    suspend fun rebuild(
+        transactions: List<SmsTransaction>,
+        pipeline: LedgerPipeline,
+        answers: String,
+        forget: List<Long> = emptyList(),
+        statuses: Map<Long, ParseStatus> = emptyMap(),
+    ) = inTransaction {
         for (id in forget) dao.forgetMessage(id)
-        val stored = dao.smsTransactions()
+        // `groupBy` makes a map from each status to the ids of the messages that take it.
+        for ((status, ids) in statuses.entries.groupBy({ it.value }, { it.key })) dao.setStatus(ids, status)
+        val stored = dao.ledgerRows()
         val nextId = (dao.maxTransactionId() ?: 0) + 1
         val rebuilt = pipeline.rebuild(transactions, stored.map { it.toLedgerRow() }, nextId)
         val time = now()
@@ -92,27 +109,92 @@ class LedgerWriter(
     }
 
     /**
+     * Saves a cash spend you entered with Quick add (decisions 20 and 42), as [pipeline] makes it,
+     * and returns its id: one above every id in use, as for a row read from an SMS.
+     */
+    suspend fun addCashSpend(amountPaise: Long, date: LocalDate, enteredAt: Instant, categoryKey: String, pipeline: LedgerPipeline): Long {
+        var id = 0L
+        inTransaction {
+            id = (dao.maxTransactionId() ?: 0) + 1
+            val time = now()
+            dao.insertTransaction(pipeline.cashSpend(id, amountPaise, date, enteredAt, categoryKey).toEntity(time, time))
+        }
+        return id
+    }
+
+    /**
      * Saves what you set by hand on the rows [ids], as [change] gives it for each stored row, and
-     * has [pipeline] work each row out again. Every one is a row read from an SMS. When
-     * [othersMayChange], as for a kind, a link or whether a row counts, a rebuild is asked for, since
-     * that can free or take other rows, and queued once the edit is saved. Returns the rows as they
-     * were before.
+     * has [pipeline] work each row out again. When [othersMayChange], as for a kind, a link or
+     * whether a row counts, a rebuild is asked for, since that can free or take other rows, and
+     * queued once the edit is saved. Returns the rows as they were before.
+     *
+     * Two things the rebuild would do are done in the same edit, so the rows that count are the
+     * same right after the edit and after the rebuild (decision 37):
+     * - [free] are rows that one of [ids] was linked to before, by the rules or by hand. Each one
+     *   that still links back is freed (LedgerPipeline.freed, decision 39).
+     * - A card side whose bank row is no longer one it is made for (LedgerPipeline.keepsCardSide),
+     *   as after you link, unlink or change the kind of that bank row, is set aside when you set
+     *   something on it besides a link, and deleted otherwise, as a rebuild would.
+     *
+     * [alsoSave] runs inside the same transaction, after the rows are saved and before the rebuild
+     * is asked for, with the rows as they were: what the categoriser learns from a category you set
+     * (decision 18) is saved with the edit, so the rebuild it queues already reads it.
      */
     suspend fun editByHand(
         ids: List<Long>,
         pipeline: LedgerPipeline,
         othersMayChange: Boolean,
+        free: List<Long> = emptyList(),
+        alsoSave: suspend (before: List<TransactionEntity>) -> Unit = {},
         change: (TransactionEntity) -> ByHand,
     ): List<TransactionEntity> {
         var before = emptyList<TransactionEntity>()
         inTransaction {
             before = dao.transactionsWithIds(ids)
+            // `associate` makes a map from each row's id to the row worked out again.
+            val rows = before.associate { it.id to pipeline.refresh(it.toLedgerRow().copy(byHand = change(it))) }.toMutableMap()
+            val partners = dao.transactionsWithIds(free.filter { it !in ids })
+                .filter { it.linkedTxnId in ids || it.handLinkedId in ids }
+            // A card side is not freed: whether it is still made is settled below, with its bank row.
+            for (partner in partners.filter { !it.derived }) rows[partner.id] = pipeline.freed(partner.toLedgerRow())
+            val stored = (before + partners).associateBy { it.id }.toMutableMap()
+            val gone = cardSidesNoLongerMade(rows, stored, pipeline)
             val time = now()
-            for (old in before) saveOver(old, pipeline.refresh(old.toLedgerRow().copy(byHand = change(old))), time)
+            for ((id, row) in rows) saveOver(stored.getValue(id), row, time)
+            // Last: no row saved above links to one of these any more.
+            if (gone.isNotEmpty()) dao.deleteTransactions(gone)
+            alsoSave(before)
             if (othersMayChange) settings.markLedgerRebuildNeeded()
         }
         if (othersMayChange) settings.queueLedgerRebuild()
         return before
+    }
+
+    /**
+     * Settles the card sides of the bank rows among [rows], the rows an edit changes, by id: each
+     * card side its bank row no longer makes (LedgerPipeline.keepsCardSide) joins [rows] set aside,
+     * or, when you set nothing on it besides a link, is returned for deleting. A bank row still
+     * linked to such a card side is freed of it. [stored] holds the rows as stored, by id, and gains
+     * each card side read here. A manual row has no card side.
+     */
+    private suspend fun cardSidesNoLongerMade(
+        rows: MutableMap<Long, LedgerRow>,
+        stored: MutableMap<Long, TransactionEntity>,
+        pipeline: LedgerPipeline,
+    ): List<Long> {
+        val gone = mutableListOf<Long>()
+        val bankRows = rows.values.filter { !it.entry.derived && it.entry.rawSmsId != null && !pipeline.keepsCardSide(it) }
+        for (bankRow in bankRows) {
+            val cardSide = dao.transactionsFrom(bankRow.entry.rawSmsId ?: continue).firstOrNull { it.derived } ?: continue
+            stored[cardSide.id] = cardSide
+            val aside = pipeline.setAside(rows[cardSide.id] ?: cardSide.toLedgerRow())
+            if (aside.byHand.setsMoreThanLink) rows[cardSide.id] = aside else {
+                rows.remove(cardSide.id)
+                gone += cardSide.id
+            }
+            if (bankRow.entry.linkedId == cardSide.id) rows[bankRow.entry.id] = pipeline.freed(bankRow)
+        }
+        return gone
     }
 
     /**
@@ -139,16 +221,16 @@ class LedgerWriter(
     }
 
     /**
-     * The rows of a message that is no longer a transaction: each is set aside
-     * (LedgerPipeline.setAside) and saved when something you set is left on it (decision 4), and
-     * deleted when nothing is, as when you set nothing or only linked it to another row.
+     * The rows of a message that is no longer a transaction: each is kept set aside
+     * (LedgerPipeline.setAside) when you set something on it besides a link (decision 38), and
+     * deleted otherwise, as when you set nothing or only linked it to another row.
      */
     private suspend fun setAsideOrDelete(stored: List<TransactionEntity>, pipeline: LedgerPipeline) {
         val time = now()
         val gone = mutableListOf<Long>()
         for (old in stored) {
             val aside = pipeline.setAside(old.toLedgerRow())
-            if (aside.byHand == ByHand.NONE) gone += old.id else saveOver(old, aside, time)
+            if (aside.byHand.setsMoreThanLink) saveOver(old, aside, time) else gone += old.id
         }
         if (gone.isNotEmpty()) dao.deleteTransactions(gone)
     }

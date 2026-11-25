@@ -233,9 +233,11 @@ private fun ownAccountDecision(
 ): KindDecision? {
     if (TxnHint.COUNTERPARTY_IS_ACCOUNT !in txn.hints) return null
     val printed = accountDigitsIn(txn.counterparty)
-    val own = context.accounts.filter { other ->
+    val named = context.accounts.filter { other ->
         other.id != account?.id && other.type != AccountType.CASH && printed.any { digitsMatch(it, other.digits) }
     }
+    // An account you archived is still yours, but only when no other account has the digits (decision 26).
+    val own = named.filter { !it.archived }.ifEmpty { named }
     // The one account or card of yours that the digits name, or null.
     val other = own.singleOrNull()
     return when {

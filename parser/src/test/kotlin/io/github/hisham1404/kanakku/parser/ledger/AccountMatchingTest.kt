@@ -1,6 +1,7 @@
 package io.github.hisham1404.kanakku.parser.ledger
 
 import io.github.hisham1404.kanakku.parser.Bank
+import io.github.hisham1404.kanakku.parser.Direction
 import io.github.hisham1404.kanakku.parser.Instrument
 import io.github.hisham1404.kanakku.parser.ledger.TestAccounts.ICICI_CARD
 import io.github.hisham1404.kanakku.parser.ledger.TestAccounts.ICICI_SAVINGS
@@ -9,6 +10,7 @@ import io.github.hisham1404.kanakku.parser.ledger.TestAccounts.SLICE_CARD
 import io.github.hisham1404.kanakku.parser.ledger.TestAccounts.SLICE_SAVINGS
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -131,5 +133,54 @@ class AccountMatchingTest {
         assertEquals(SBI_SAVINGS, AccountMatch.FoundUnsure(SBI_SAVINGS, "why").accountOrNull)
         assertNull(AccountMatch.Ambiguous(listOf(SBI_SAVINGS)).accountOrNull)
         assertNull(AccountMatch.NotFound.accountOrNull)
+    }
+
+    // Decision 26: accounts you archived, and cards or accounts you have not added.
+
+    @Test
+    fun `an account you archived is still matched by its digits, so its rows keep it, unless another account has them`() {
+        val archivedCard = SLICE_CARD.copy(archived = true)
+        assertEquals(AccountMatch.Found(archivedCard), matchAccount(Bank.SLICE, Instrument.CREDIT_CARD, "4417", listOf(archivedCard)))
+        val newCard = Account(12, "slice card", Bank.SLICE, AccountType.CREDIT_CARD, "4417")
+        assertEquals(AccountMatch.Found(newCard), matchAccount(Bank.SLICE, Instrument.CREDIT_CARD, "4417", listOf(archivedCard, newCard)))
+    }
+
+    @Test
+    fun `a message with no digits, and the guesses for digits not on file, never go to an account you archived`() {
+        val archived = SBI_SAVINGS.copy(archived = true)
+        assertEquals(AccountMatch.NotFound, matchAccount(Bank.SBI, Instrument.BANK_ACCOUNT, null, listOf(archived)))
+        assertEquals(AccountMatch.NotFound, matchAccount(Bank.SBI, Instrument.DEBIT_CARD, "1234", listOf(archived)))
+        val noDigits = Account(13, "SBI savings", Bank.SBI, AccountType.BANK_ACCOUNT, digits = null, archived = true)
+        assertEquals(AccountMatch.NotFound, matchAccount(Bank.SBI, Instrument.BANK_ACCOUNT, "1234", listOf(noDigits)))
+        val other = Account(14, "SBI salary", Bank.SBI, AccountType.BANK_ACCOUNT, "4321")
+        assertEquals(AccountMatch.Found(other), matchAccount(Bank.SBI, Instrument.BANK_ACCOUNT, null, listOf(archived, other)))
+    }
+
+    /** A row read from an SMS from [bank] on [instrument] naming [digits], matched to [account]. */
+    private fun read(bank: Bank, instrument: Instrument, digits: String?, account: Account? = null) =
+        entry(1, account, Direction.DEBIT, Kind.SPEND, bank = bank, accountDigits = digits).copy(instrument = instrument)
+
+    @Test
+    fun `a row is not added when its SMS names digits that none of your accounts has, or its account is archived`() {
+        assertTrue(isNotAdded(read(Bank.ICICI, Instrument.BANK_ACCOUNT, "1234"), accounts), "Digits no account has")
+        assertTrue(isNotAdded(read(Bank.SBI, Instrument.CREDIT_CARD, "3456"), accounts), "The digits of an account of another type")
+        assertTrue(isNotAdded(read(Bank.ICICI, Instrument.DEBIT_CARD, "1234", ICICI_SAVINGS), accounts), "A debit card not on file")
+        val archivedCard = SLICE_CARD.copy(archived = true)
+        val withArchived = accounts.map { if (it.id == SLICE_CARD.id) archivedCard else it }
+        assertTrue(isNotAdded(read(Bank.SLICE, Instrument.CREDIT_CARD, "4417", archivedCard), withArchived), "An archived card")
+        assertTrue(isNotAdded(read(Bank.SLICE, Instrument.CREDIT_CARD, "4417"), withArchived), "Digits only an archived card has")
+        val cardSide = entry(2, archivedCard, Direction.DEBIT, Kind.SELF_TRANSFER, accountDigits = null, derived = true)
+            .copy(instrument = Instrument.CREDIT_CARD)
+        assertTrue(isNotAdded(cardSide, withArchived), "A row whose account you archived, such as a card side made for a card with no digits on file")
+    }
+
+    @Test
+    fun `a row is added when your account has its digits, and when its SMS names none`() {
+        assertFalse(isNotAdded(read(Bank.ICICI, Instrument.BANK_ACCOUNT, "4512", ICICI_SAVINGS), accounts))
+        assertFalse(isNotAdded(read(Bank.ICICI, Instrument.DEBIT_CARD, "7788", ICICI_SAVINGS), accounts), "A debit card on file")
+        assertFalse(isNotAdded(read(Bank.SBI, Instrument.BANK_ACCOUNT, null, SBI_SAVINGS), accounts))
+        assertFalse(isNotAdded(read(Bank.FEDERAL, Instrument.BANK_ACCOUNT, null), accounts), "No digits, no account: counted as before")
+        val typed = entry(1, TestAccounts.CASH, Direction.DEBIT, Kind.SPEND).copy(rawSmsId = null)
+        assertFalse(isNotAdded(typed, accounts), "A row you entered by hand")
     }
 }

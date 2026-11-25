@@ -21,7 +21,8 @@ data class AccountsUiState(
  *
  * @property name the card's full name: "ICICI Bank Credit Card ••5518".
  * @property owedPaise what the card owes now: the right column.
- * @property daysOverdue how late the last bill is, when it is [LastBill.Due]: above 0 is overdue.
+ * @property daysOverdue how late the last bill is, when it is [LastBill.Due] with a due date:
+ *   above 0 is overdue. Null otherwise.
  * @property unbilledForeign spend since the statement with no rupee amount yet ("USD 15.00").
  */
 data class CardAccountItem(
@@ -29,25 +30,26 @@ data class CardAccountItem(
     val name: String,
     val owedPaise: Long,
     val lastBill: LastBill,
-    val daysOverdue: Long,
+    val daysOverdue: Long?,
     val unbilledPaise: Long,
     val unbilledForeign: ForeignMoney?,
-    val nextStatementOn: LocalDate,
+    val nextStatementOn: LocalDate?,
 ) {
     /** True when the last bill is past its due date: the only red on the screen. */
-    val isOverdue: Boolean get() = lastBill is LastBill.Due && daysOverdue > 0
+    val isOverdue: Boolean get() = lastBill is LastBill.Due && (daysOverdue ?: 0) > 0
 }
 
 /**
  * One bank account on Accounts.
  *
- * @property asOf when its bank's latest SMS gave the balance: "today, 9:14 am".
+ * @property balancePaise the balance its bank's latest SMS gave, or null when none has.
+ * @property asOf when its bank's latest SMS gave the balance: "today, 9:14 am"; null with no balance.
  */
 data class BankAccountItem(
     val accountId: Long,
     val name: String,
-    val balancePaise: Long,
-    val asOf: String,
+    val balancePaise: Long?,
+    val asOf: String?,
 )
 
 /** Builds [AccountsUiState] as of [today]. */
@@ -63,7 +65,7 @@ fun buildAccountsUiState(
             name = card.fullName,
             owedPaise = card.owedPaise,
             lastBill = bill,
-            daysOverdue = if (bill is LastBill.Due) ChronoUnit.DAYS.between(bill.dueOn, today) else 0,
+            daysOverdue = (bill as? LastBill.Due)?.dueOn?.let { ChronoUnit.DAYS.between(it, today) },
             unbilledPaise = card.unbilledPaise,
             unbilledForeign = card.unbilledForeign,
             nextStatementOn = card.nextStatementOn,
@@ -78,7 +80,7 @@ fun buildAccountsUiState(
                 accountId = account.id,
                 name = account.fullName,
                 balancePaise = account.balancePaise,
-                asOf = relativeDateTime(account.balanceAsOf, today),
+                asOf = account.balanceAsOf?.let { relativeDateTime(it, today) },
             )
         },
     )

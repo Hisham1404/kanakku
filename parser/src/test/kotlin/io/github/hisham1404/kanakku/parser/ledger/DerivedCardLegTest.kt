@@ -83,7 +83,7 @@ class DerivedCardLegTest {
         val rows = listOf(refund, leg.bankCredit, leg.cardDebit)
 
         assertTrue(rows.none { it.kind == Kind.INCOME })
-        assertEquals(-120_000L, spendline(YearMonth.of(2026, 11), rows).totalPaise)
+        assertEquals(-120_000L, spendline(YearMonth.of(2026, 11), rows.asRows()).totalPaise)
         // The card got the refund and then gave the money to savings, so it is back where it was.
         val cardRows = rows.filter { it.accountId == SLICE_CARD.id }
         val cardNet = cardRows.sumOf { if (it.direction == Direction.CREDIT) it.amountPaise else -it.amountPaise }

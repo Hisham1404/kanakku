@@ -37,10 +37,14 @@ import io.github.hisham1404.kanakku.ui.quickadd.QuickAddRoute
 import io.github.hisham1404.kanakku.ui.quickadd.QuickAddViewModel
 import io.github.hisham1404.kanakku.ui.review.ReviewRoute
 import io.github.hisham1404.kanakku.ui.review.ReviewViewModel
+import io.github.hisham1404.kanakku.ui.settings.AccountsAndCardsRoute
+import io.github.hisham1404.kanakku.ui.settings.AccountsAndCardsViewModel
 import io.github.hisham1404.kanakku.ui.settings.DataCheckRoute
 import io.github.hisham1404.kanakku.ui.settings.DataCheckViewModel
 import io.github.hisham1404.kanakku.ui.settings.SettingsRoute
 import io.github.hisham1404.kanakku.ui.settings.SettingsViewModel
+import io.github.hisham1404.kanakku.ui.settings.YouRoute
+import io.github.hisham1404.kanakku.ui.settings.YouViewModel
 import io.github.hisham1404.kanakku.ui.transaction.TransactionDetailRoute
 import io.github.hisham1404.kanakku.ui.transaction.TransactionDetailViewModel
 import io.github.hisham1404.kanakku.ui.transactions.TransactionsRoute
@@ -109,7 +113,8 @@ private fun entryFor(
     Route.Home -> NavEntry(route, metadata = TabTransitions) {
         HomeRoute(
             viewModel = viewModel {
-                HomeViewModel(dependencies.ledger, dependencies.settings, dependencies.clock)
+                // One month choice for Home, Transactions and Insights (decision 17).
+                HomeViewModel(dependencies.ledger, dependencies.settings, dependencies.clock, dependencies.month)
             },
             onSelectTab = navigator::selectTab,
             // The hero is the month's spend, so it opens the list that adds up to it.
@@ -125,7 +130,7 @@ private fun entryFor(
     is Route.Transactions -> NavEntry(route, metadata = TabTransitions) {
         TransactionsRoute(
             viewModel = viewModel {
-                TransactionsViewModel(dependencies.ledger, dependencies.clock, route.filter)
+                TransactionsViewModel(dependencies.ledger, dependencies.clock, route.filter, dependencies.month)
             },
             onSelectTab = navigator::selectTab,
             onOpenTransaction = { id -> navigator.open(Route.TransactionDetail(id)) },
@@ -133,13 +138,17 @@ private fun entryFor(
     }
     Route.Accounts -> NavEntry(route, metadata = TabTransitions) {
         AccountsRoute(
-            viewModel = viewModel { AccountsViewModel(dependencies.ledger, dependencies.clock) },
+            viewModel = viewModel {
+                AccountsViewModel(dependencies.ledger, dependencies.clock, dependencies.appScope)
+            },
             onSelectTab = navigator::selectTab,
         )
     }
     Route.Insights -> NavEntry(route, metadata = TabTransitions) {
         InsightsRoute(
-            viewModel = viewModel { InsightsViewModel(dependencies.ledger, dependencies.clock) },
+            viewModel = viewModel {
+                InsightsViewModel(dependencies.ledger, dependencies.clock, dependencies.month)
+            },
             onSelectTab = navigator::selectTab,
             onOpenNotSpend = { navigator.open(Route.Transactions(TransactionFilter.NotSpend)) },
         )
@@ -180,8 +189,24 @@ private fun entryFor(
                 )
             },
             onBack = navigator::goBack,
+            onOpenYou = { navigator.open(Route.You) },
+            onOpenAccountsAndCards = { navigator.open(Route.AccountsAndCards) },
             onOpenUnknownMessages = { navigator.open(Route.UnknownMessages) },
             onOpenDataCheck = { navigator.open(Route.DataCheck) },
+        )
+    }
+    Route.You -> NavEntry(route) {
+        YouRoute(
+            viewModel = viewModel { YouViewModel(dependencies.settings, dependencies.appScope) },
+            onBack = navigator::goBack,
+        )
+    }
+    Route.AccountsAndCards -> NavEntry(route) {
+        AccountsAndCardsRoute(
+            viewModel = viewModel {
+                AccountsAndCardsViewModel(dependencies.accounts, dependencies.appScope)
+            },
+            onBack = navigator::goBack,
         )
     }
     Route.DataCheck -> NavEntry(route) {
@@ -230,7 +255,9 @@ private fun OnboardingEntry(step: Int, navigator: Navigator, dependencies: UiDep
             onSkip = { navigator.replace(Route.Onboarding(step = 4)) },
         )
         3 -> NameAccountsRoute(
-            viewModel = viewModel { NameAccountsViewModel(dependencies.inbox, dependencies.appScope) },
+            viewModel = viewModel {
+                NameAccountsViewModel(dependencies.inbox, dependencies.accounts, dependencies.appScope)
+            },
             onContinue = { navigator.open(Route.Onboarding(step = 4)) },
         )
         else -> LockSetupRoute(

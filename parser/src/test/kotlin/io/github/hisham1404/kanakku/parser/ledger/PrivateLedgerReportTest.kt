@@ -1,10 +1,8 @@
 package io.github.hisham1404.kanakku.parser.ledger
 
-import io.github.hisham1404.kanakku.parser.Bank
 import io.github.hisham1404.kanakku.parser.BankMessage
 import io.github.hisham1404.kanakku.parser.Direction
 import io.github.hisham1404.kanakku.parser.IST
-import io.github.hisham1404.kanakku.parser.Instrument
 import io.github.hisham1404.kanakku.parser.Sms
 import io.github.hisham1404.kanakku.parser.SmsOutcome
 import io.github.hisham1404.kanakku.parser.SmsParser
@@ -34,10 +32,9 @@ import kotlin.test.assertNull
  * It is a report, not a gate: it fails only when something crashes, and it prints nothing.
  * Account digits in the report are masked except the last 2.
  *
- * The app's accounts table does not exist yet, so the accounts are inferred: per bank and
- * instrument, the last digits seen in at least [MIN_TRANSACTIONS] transactions. Digits that end
- * one another, such as a 4-digit and a 6-digit form of one account number, count as one account.
- * Debit card digits join their bank's bank account when the bank has exactly one. Your own names
+ * The accounts are inferred with [inferAccounts], as the first scan finds them on the phone
+ * (decision 43): per bank and instrument, the last digits seen in at least
+ * [InferredAccounts.MIN_TRANSACTIONS] transactions. Your own names
  * and UPI IDs come from private/ledger-config.json when it exists:
  * {"selfNames": ["..."], "selfVpas": ["..."]}, both keys optional.
  *
@@ -55,16 +52,6 @@ class PrivateLedgerReportTest {
 
     /** One parsed message: its line in the corpus, when it arrived and what the parser decided. */
     private class Parsed(val line: Int, val receivedAt: Instant, val outcome: SmsOutcome)
-
-    /** One account's last digits, in their most common form, and how many transactions showed them in any form. */
-    private class Cluster(val digits: String, val transactions: Int)
-
-    /** The inferred accounts, with what the report says about them. */
-    private class Inferred(
-        val accounts: List<Account>,
-        val seenIn: Map<Long, Int>,
-        val unattachedDebitCards: Int,
-    )
 
     private val json = Json { ignoreUnknownKeys = true }
     private val parser = SmsParser()
@@ -100,7 +87,7 @@ class PrivateLedgerReportTest {
         val ordered = parsed.sortedWith(compareBy<Parsed>({ it.receivedAt }, { it.line }))
 
         val (config, configStatus) = readConfig(dir.resolve("ledger-config.json"))
-        val inferred = inferAccounts(ordered)
+        val inferred = inferAccounts(transactionsOf(ordered))
         val context = LedgerContext(inferred.accounts, config.selfNames, config.selfVpas)
         val replay = LedgerReplay(context, FIRST_RUN_CATEGORISER)
         for (message in ordered) replay.add(message.line.toLong(), message.receivedAt, message.outcome)
@@ -155,76 +142,12 @@ class PrivateLedgerReportTest {
         }
     }
 
-    /** The accounts the corpus shows, as described in the class KDoc. */
-    private fun inferAccounts(ordered: List<Parsed>): Inferred {
-        val seen = mutableMapOf<Pair<Bank, Instrument>, MutableMap<String, Int>>()
-        for (message in ordered) {
-            val outcome = message.outcome as? SmsOutcome.Recognised ?: continue
-            val txn = (outcome.message as? BankMessage.Transaction)?.txn ?: continue
-            val digits = txn.accountDigits?.trim() ?: continue
-            if (!isLastDigits(digits)) continue
-            seen.getOrPut(outcome.bank to txn.instrument) { mutableMapOf() }.merge(digits, 1, Int::plus)
-        }
-
-        val accounts = mutableListOf<Account>()
-        val seenIn = mutableMapOf<Long, Int>()
-        val debitCards = mutableListOf<Pair<Bank, String>>()
-        var nextId = 1L
-        val keys = seen.keys.sortedWith(compareBy({ it.first.ordinal }, { it.second.ordinal }))
-        for (key in keys) {
-            val (bank, instrument) = key
-            for (cluster in clusters(seen.getValue(key))) {
-                if (cluster.transactions < MIN_TRANSACTIONS) continue
-                if (instrument == Instrument.DEBIT_CARD) {
-                    debitCards += bank to cluster.digits
-                    continue
-                }
-                val type = instrument.accountType
-                val what = if (type == AccountType.CREDIT_CARD) "card" else "account"
-                val account = Account(nextId++, "${bank.displayName} $what", bank, type, cluster.digits)
-                accounts += account
-                seenIn[account.id] = cluster.transactions
-            }
-        }
-
-        var unattached = 0
-        for ((bank, digits) in debitCards) {
-            val index = accounts.indices.filter { accounts[it].bank == bank && accounts[it].type == AccountType.BANK_ACCOUNT }
-            if (index.size != 1) {
-                unattached++
-                continue
-            }
-            val account = accounts[index.single()]
-            val known = digitsMatch(account.digits, digits) || account.cardDigits.any { digitsMatch(it, digits) }
-            if (!known) accounts[index.single()] = account.copy(cardDigits = account.cardDigits + digits)
-        }
-        return Inferred(accounts, seenIn, unattached)
-    }
-
-    /**
-     * Groups digits that end one another into one account: longest first, so a short form joins
-     * the longer number it ends. A short form that ends two different numbers stays on its own.
-     * Each group is written in its most common form.
-     */
-    private fun clusters(counts: Map<String, Int>): List<Cluster> {
-        val order = counts.entries.sortedWith(compareBy({ -it.key.length }, { -it.value }, { it.key }))
-        val groups = mutableListOf<MutableList<Map.Entry<String, Int>>>()
-        for (entry in order) {
-            val fits = groups.filter { group -> group.any { digitsMatch(it.key, entry.key) } }
-            if (fits.size == 1) fits.single() += entry else groups += mutableListOf(entry)
-        }
-        return groups.map { group ->
-            val commonest = group.sortedWith(compareBy({ -it.value }, { -it.key.length }, { it.key })).first()
-            Cluster(commonest.key, group.sumOf { it.value })
-        }
-    }
-
     private fun buildReport(
         ordered: List<Parsed>,
         parserCrashes: Int,
         badLines: Int,
         configStatus: String,
-        inferred: Inferred,
+        inferred: InferredAccounts,
         replay: LedgerReplay,
         rebuilt: Rebuilt,
         historyBefore: LocalDate?,
@@ -252,7 +175,7 @@ class PrivateLedgerReportTest {
 
         appendLine("## Accounts inferred")
         appendLine()
-        appendLine("Per bank and instrument, last digits seen in at least $MIN_TRANSACTIONS transactions.")
+        appendLine("Per bank and instrument, last digits seen in at least ${InferredAccounts.MIN_TRANSACTIONS} transactions.")
         appendLine()
         appendLine("| Id | Bank | Type | Digits | Seen in | Debit cards |")
         appendLine("|---|---|---|---|---|---|")
@@ -265,6 +188,25 @@ class PrivateLedgerReportTest {
         }
         appendLine()
         appendLine("- Debit cards that could not join an account, because their bank has no single bank account: ${inferred.unattachedDebitCards}")
+        appendLine()
+
+        appendLine("## Not added")
+        appendLine()
+        appendLine(
+            "Rows whose SMS names card or account digits that are none of the accounts above are kept, but counted " +
+                "nowhere (decision 26). By why those digits are not an account (decision 43):",
+        )
+        appendLine()
+        appendLine("| Why | Digit groups | Rows |")
+        appendLine("|---|---|---|")
+        val notAdded = replay.rows.filter { leftOut(it) == LeftOut.NOT_ADDED }
+        val notAddedBy = notAdded.groupingBy { notAddedCause(it.entry, inferred) }.eachCount()
+        for (cause in NotAddedCause.entries) {
+            val groups = cause.reason?.let { reason -> inferred.notFound.count { it.reason == reason }.toString() } ?: "-"
+            appendLine("| ${cause.words} | $groups | ${notAddedBy[cause] ?: 0} |")
+        }
+        appendLine()
+        appendLine("- Rows not added: ${notAdded.size} of ${replay.rows.size}")
         appendLine()
 
         appendLine("## Account matching")
@@ -388,13 +330,13 @@ class PrivateLedgerReportTest {
         appendLine()
         appendLine("| Month | Rows | Spending | Income | Transfers | Card payments |")
         appendLine("|---|---|---|---|---|---|")
-        val counted = entries.filter { !it.excluded }
+        val counted = replay.rows.filter(::counts).map { it.entry }
         val months = counted.map { YearMonth.from(it.date) }.toSortedSet()
         for (month in months) {
             val rows = counted.filter { YearMonth.from(it.date) == month }
             val income = rows.filter { it.kind == Kind.INCOME }.sumOf { it.amountPaise }
             appendLine(
-                "| $month | ${rows.size} | ${signedRupees(spendline(month, entries).totalPaise)} | ${signedRupees(income)} | " +
+                "| $month | ${rows.size} | ${signedRupees(spendline(month, replay.rows).totalPaise)} | ${signedRupees(income)} | " +
                     "${signedRupees(movedOnce(rows, Kind.SELF_TRANSFER))} | ${signedRupees(movedOnce(rows, Kind.CARD_PAYMENT))} |",
             )
         }
@@ -408,8 +350,8 @@ class PrivateLedgerReportTest {
         } else {
             val month = YearMonth.from(latest.atZone(IST)).minusMonths(1)
             appendLine(
-                "- Latest full month, $month: ${signedRupees(spendline(month, entries, countCashWithdrawals = true).totalPaise)} " +
-                    "with cash withdrawals counted, ${signedRupees(spendline(month, entries, countCashWithdrawals = false).totalPaise)} without.",
+                "- Latest full month, $month: ${signedRupees(spendline(month, replay.rows, countCashWithdrawals = true).totalPaise)} " +
+                    "with cash withdrawals counted, ${signedRupees(spendline(month, replay.rows, countCashWithdrawals = false).totalPaise)} without.",
             )
         }
         appendLine()
@@ -574,6 +516,25 @@ class PrivateLedgerReportTest {
 
     private fun typeName(type: AccountType): String = type.name.lowercase().replace('_', ' ')
 
+    /** Why the digits a row's SMS names are not one of the [inferred] accounts. */
+    private enum class NotAddedCause(val words: String, val reason: NotFoundReason?) {
+        RARE("Digits named in fewer than ${InferredAccounts.MIN_TRANSACTIONS} transactions", NotFoundReason.SEEN_TOO_RARELY),
+        DEBIT_CARD("A debit card whose bank has no single bank account", NotFoundReason.NO_SINGLE_BANK_ACCOUNT),
+        NOT_READ("Digits that are not 3 to 6 digits, which the inference does not read", null),
+        OTHER("Any other digits", null),
+    }
+
+    private fun notAddedCause(entry: LedgerEntry, inferred: InferredAccounts): NotAddedCause {
+        val digits = entry.accountDigits?.trim()
+        if (digits == null || !isLastDigits(digits)) return NotAddedCause.NOT_READ
+        val group = inferred.notFound.firstOrNull { it.bank == entry.bank && it.instrument == entry.instrument && digitsMatch(it.digits, digits) }
+        return when (group?.reason) {
+            NotFoundReason.SEEN_TOO_RARELY -> NotAddedCause.RARE
+            NotFoundReason.NO_SINGLE_BANK_ACCOUNT -> NotAddedCause.DEBIT_CARD
+            null -> NotAddedCause.OTHER
+        }
+    }
+
     private fun cardName(card: Account): String = "${card.bank?.displayName} ${mask(card.digits)}"
 
     /** Digits with all but the last 2 replaced by X: "123456" becomes "XXXX56". */
@@ -583,9 +544,6 @@ class PrivateLedgerReportTest {
     private companion object {
         const val NORMAL_REPORT = "reports/ledger-summary.md"
         const val ANDROID_REPORT = "reports/ledger-summary-android.md"
-
-        /** The fewest transactions a set of last digits needs to be taken as one of your accounts. */
-        const val MIN_TRANSACTIONS = 5
 
         val NEAR_MISS_WINDOW: Duration = Duration.ofMinutes(10)
 

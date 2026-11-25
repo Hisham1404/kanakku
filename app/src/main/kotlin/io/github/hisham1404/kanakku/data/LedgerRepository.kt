@@ -11,6 +11,7 @@ import io.github.hisham1404.kanakku.parser.ledger.Kind
 import io.github.hisham1404.kanakku.parser.ledger.LedgerPipeline
 import kotlinx.coroutines.flow.Flow
 import java.time.Instant
+import java.time.LocalDateTime
 import java.time.YearMonth
 
 /**
@@ -45,6 +46,9 @@ class LedgerRepository(
     /** How many transactions wait in the review inbox, as it changes. */
     fun needingReviewCount(): Flow<Int> = dao.observeNeedingReviewCount()
 
+    /** Every transaction with its SMS, newest first, as they change: what the screens read. */
+    fun allWithMessages(): Flow<List<TransactionWithMessage>> = dao.observeAllWithMessages()
+
     /** One transaction with its original SMS, for the detail screen. */
     fun withMessage(id: Long): Flow<TransactionWithMessage?> = dao.observeWithMessage(id)
 
@@ -54,13 +58,23 @@ class LedgerRepository(
      * it for each of their payees (decision 13). With [always] ("Always put X in Y") the label wins
      * outright and a rule is saved too. Review passes every row of one merchant, so one answer
      * files them all (decision 8).
+     *
+     * What it learns is saved in the same transaction as the rows, and a rebuild is queued after,
+     * so the payees' other rows that you did not set by hand, history rows included, take the new
+     * category through the correction layer (decision 18).
      */
     suspend fun setCategory(ids: List<Long>, categoryKey: String, always: Boolean = false) {
-        val rows = writer.editByHand(ids, pipeline(), othersMayChange = false) { it.byHand().copy(categoryKey = categoryKey) }
         val today = Instant.ofEpochMilli(now()).atZone(IST).toLocalDate()
-        rows.map { cleanMerchant(it.counterparty, it.vpa, it.channel) }.distinct().forEach { merchant ->
-            categories.learn(merchant, categoryKey, always, today)
-        }
+        writer.editByHand(
+            ids,
+            pipeline(),
+            othersMayChange = true,
+            alsoSave = { rows ->
+                rows.map { cleanMerchant(it.counterparty, it.vpa, it.channel) }.distinct().forEach { merchant ->
+                    categories.learn(merchant, categoryKey, always, today)
+                }
+            },
+        ) { it.byHand().copy(categoryKey = categoryKey) }
     }
 
     /** You set the row's kind, such as a transfer between your accounts; null hands it back to the rules. */
@@ -71,36 +85,55 @@ class LedgerRepository(
     /**
      * You said whether the row counts: true for a row that looks like a duplicate but is a payment
      * of its own, false for one that must not count, such as a duplicate you confirmed. Null hands
-     * it back to the rules.
+     * it back to the rules. It changes only whether this row counts (decision 37). A row kept set
+     * aside keeps what it had: whether it counts waits until its SMS makes it again (decision 38).
      */
     suspend fun setCounted(id: Long, counted: Boolean?) {
-        writer.editByHand(listOf(id), pipeline(), othersMayChange = true) { it.byHand().copy(counted = counted) }
+        writer.editByHand(listOf(id), pipeline(), othersMayChange = true) { row ->
+            if (row.keptAside) row.byHand() else row.byHand().copy(counted = counted)
+        }
     }
 
     /**
      * You linked two rows as the two sides of one movement of money (CLAUDE.md rule 6). Set their
-     * kinds as well if they changed. A row that either of them was linked to by hand before is left
-     * with no other side ([HandLink.Unlinked]) in the same edit, so no row stays linked to a row that
-     * is linked elsewhere.
+     * kinds as well if they changed. Every row either of them was linked to before, by the rules or
+     * by hand, is freed in the same edit (decision 39): its link is cleared, to nothing rather than
+     * to "no other side", so the rebuild that follows may pair it again, and no row stays linked to
+     * a row that is linked elsewhere.
+     *
+     * A row kept set aside, and a card side Kanakku made, cannot be linked: the first waits until
+     * its SMS makes it again (decision 38), and the second always stays with its bank row, so unlink
+     * that row instead. The rebuild would undo either link (decision 37).
      */
     suspend fun link(firstId: Long, secondId: Long) {
         require(firstId != secondId) { "A transaction cannot be linked to itself" }
-        val oldPartners = listOf(firstId, secondId).mapNotNull { dao.get(it)?.handLinkedId }.filter { it != firstId && it != secondId }
-        writer.editByHand((listOf(firstId, secondId) + oldPartners).distinct(), pipeline(), othersMayChange = true) { row ->
-            when (row.id) {
-                firstId -> row.byHand().copy(link = HandLink.LinkedTo(secondId))
-                secondId -> row.byHand().copy(link = HandLink.LinkedTo(firstId))
-                // An old partner, as long as it still links back to one of the two.
-                else -> if (row.handLinkedId == firstId || row.handLinkedId == secondId) row.byHand().copy(link = HandLink.Unlinked) else row.byHand()
-            }
+        val rows = listOf(firstId, secondId).map { requireNotNull(dao.get(it)) { "No transaction has this id" } }
+        require(rows.none { it.keptAside }) { "A row kept set aside is linked only once its SMS makes it again" }
+        require(rows.none { it.derived }) { "A card side Kanakku made stays linked with its bank row" }
+        val oldPartners = rows.flatMap { listOfNotNull(it.linkedTxnId, it.handLinkedId) }.distinct()
+        writer.editByHand(listOf(firstId, secondId), pipeline(), othersMayChange = true, free = oldPartners) { row ->
+            row.byHand().copy(link = HandLink.LinkedTo(if (row.id == firstId) secondId else firstId))
         }
     }
 
-    /** You said the row, and the row it was linked to, have no other side. */
+    /**
+     * You said the row, and the row it was linked to, have no other side. A card side Kanakku made
+     * goes with its link (LedgerWriter.editByHand). A row kept set aside has no link to break.
+     */
     suspend fun unlink(id: Long) {
         val other = dao.get(id)?.linkedTxnId
-        writer.editByHand(listOfNotNull(id, other), pipeline(), othersMayChange = true) { it.byHand().copy(link = HandLink.Unlinked) }
+        writer.editByHand(listOfNotNull(id, other), pipeline(), othersMayChange = true) { row ->
+            if (row.keptAside) row.byHand() else row.byHand().copy(link = HandLink.Unlinked)
+        }
     }
+
+    /**
+     * Saves a cash spend you entered with Quick add (decision 20): [amountPaise] as you typed it,
+     * spent [at] (a time in India) under [categoryKey]. It is a row of its own with no SMS, which a
+     * rebuild keeps (decision 42). Returns its id.
+     */
+    suspend fun addCashSpend(amountPaise: Long, categoryKey: String, at: LocalDateTime): Long =
+        writer.addCashSpend(amountPaise, at.toLocalDate(), at.atZone(IST).toInstant(), categoryKey, pipeline())
 
     /** Sets your note on a transaction. A blank note clears it. */
     suspend fun setNote(id: Long, note: String?) = dao.setNote(id, note?.takeIf { it.isNotBlank() }, now())

@@ -15,6 +15,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
@@ -33,6 +36,8 @@ import io.github.hisham1404.kanakku.ui.components.HeroAmount
 import io.github.hisham1404.kanakku.ui.components.HomeHeader
 import io.github.hisham1404.kanakku.ui.components.HomeReviewRow
 import io.github.hisham1404.kanakku.ui.components.KanakkuScreenPreviews
+import io.github.hisham1404.kanakku.ui.components.LoadingState
+import io.github.hisham1404.kanakku.ui.components.MonthSheet
 import io.github.hisham1404.kanakku.ui.components.QuietTextLink
 import io.github.hisham1404.kanakku.ui.components.SectionHeading
 import io.github.hisham1404.kanakku.ui.components.SmallFab
@@ -58,6 +63,7 @@ import io.github.hisham1404.kanakku.ui.spendline.spendlineDescription
 import io.github.hisham1404.kanakku.ui.theme.KanakkuTheme
 import io.github.hisham1404.kanakku.ui.theme.KanakkuType
 import java.time.LocalDate
+import java.time.YearMonth
 
 /**
  * Home as the navigation shows it: it reads [HomeViewModel] and hands the state and the events
@@ -80,12 +86,15 @@ fun HomeRoute(
     // value redraws the screen; it stops listening while the app is in the background.
     // `by` reads the state's current value like a plain variable.
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val month by viewModel.month.collectAsStateWithLifecycle()
+    val monthOptions by viewModel.monthOptions.collectAsStateWithLifecycle()
+    // Whether the month sheet is open. rememberSaveable keeps it open when the phone turns.
+    var choosingMonth by rememberSaveable { mutableStateOf(false) }
     HomeScreen(
         state = state,
-        monthName = viewModel.monthName,
+        monthName = month.label,
         onSelectTab = onSelectTab,
-        // Choosing another month comes later; for now the picker shows this month only.
-        onMonthClick = {},
+        onMonthClick = { choosingMonth = true },
         onToggleHideAmounts = viewModel::toggleHideAmounts,
         onOpenSettings = onOpenSettings,
         onOpenTransactions = onOpenTransactions,
@@ -95,6 +104,14 @@ fun HomeRoute(
         onAddCashSpend = onAddCashSpend,
         modifier = modifier,
     )
+    if (choosingMonth) {
+        MonthSheet(
+            options = monthOptions,
+            selected = month.month,
+            onSelect = viewModel::chooseMonth,
+            onDismissRequest = { choosingMonth = false },
+        )
+    }
 }
 
 /**
@@ -105,9 +122,10 @@ fun HomeRoute(
  * what they do. Moving state up to the caller like this is called state hoisting. Whether
  * amounts are hidden comes from the theme, which every amount reads.
  *
- * @param state what to show, or null while the ledger loads (then only the header and the
- * navigation show).
- * @param monthName this month's name for the header, known before [state] arrives.
+ * @param state what to show, or null while the ledger loads (then the header, the navigation and
+ * a quiet "Loading" show).
+ * @param monthName the name of the month shown, for the header, known before [state] arrives:
+ * this month's, or the one picked from the month sheet (decision 17).
  */
 @Composable
 fun HomeScreen(
@@ -150,6 +168,8 @@ fun HomeScreen(
                 onOpenUnknownMessages = onOpenUnknownMessages,
                 onAddCashSpend = onAddCashSpend,
             )
+        } else {
+            LoadingState(Modifier.padding(padding))
         }
     }
 }
@@ -260,7 +280,10 @@ private fun SpendHero(monthSpend: MonthSpend, onClick: () -> Unit) {
 }
 
 // A data class is a plain value holder: Kotlin writes equals, hashCode and toString for it.
-/** The pace line in two parts: "₹757 less" in bold ink, then "than by this day in October". */
+/**
+ * The pace line in two parts: "₹757 less" in bold ink, then "than by this day in October". For a
+ * past month, whole month against whole month: "than in September".
+ */
 private data class PaceText(val lead: String, val rest: String) {
     /** Both parts as one phrase, for the spoken sentence. */
     val phrase: String get() = "$lead $rest"
@@ -273,18 +296,20 @@ private fun paceText(monthSpend: MonthSpend): PaceText? {
     val pace = monthSpend.pace ?: return null
     val gap = inlineMoney(monthSpend.paceAmountPaise ?: 0, wholeRupees = true)
     val previousMonth = monthSpend.previousMonthName
+    // A past month is over, so it is set against the whole of the month before it.
+    val than = stringResource(
+        if (monthSpend.isPast) R.string.pace_than_month else R.string.pace_than_by_this_day,
+        previousMonth,
+    )
     return when (pace) {
-        Pace.Less -> PaceText(
-            lead = stringResource(R.string.pace_less, gap),
-            rest = stringResource(R.string.pace_than_by_this_day, previousMonth),
-        )
-        Pace.More -> PaceText(
-            lead = stringResource(R.string.pace_more, gap),
-            rest = stringResource(R.string.pace_than_by_this_day, previousMonth),
-        )
+        Pace.Less -> PaceText(lead = stringResource(R.string.pace_less, gap), rest = than)
+        Pace.More -> PaceText(lead = stringResource(R.string.pace_more, gap), rest = than)
         Pace.Same -> PaceText(
             lead = stringResource(R.string.pace_same),
-            rest = stringResource(R.string.pace_same_as_by_this_day, previousMonth),
+            rest = stringResource(
+                if (monthSpend.isPast) R.string.pace_same_as_month else R.string.pace_same_as_by_this_day,
+                previousMonth,
+            ),
         )
     }
 }
@@ -332,6 +357,11 @@ private fun reviewSubtitle(review: ReviewSummary): String {
 @ReadOnlyComposable
 private fun billStatusText(status: CardBillStatus): StatusText = when (status) {
     is CardBillStatus.Due -> when {
+        // No due date in the SMS and no due day on the card.
+        status.dueOn == null || status.daysOverdue == null -> StatusText(
+            text = stringResource(R.string.bill_due_no_date),
+            glyph = KanakkuGlyphs.Clock,
+        )
         status.isOverdue -> {
             val days = status.daysOverdue.toInt()
             StatusText(
@@ -354,7 +384,8 @@ private fun billStatusText(status: CardBillStatus): StatusText = when (status) {
         )
     }
     is CardBillStatus.Unbilled -> StatusText(
-        text = stringResource(R.string.bill_unbilled, shortDate(status.statementOn)),
+        text = status.statementOn?.let { stringResource(R.string.bill_unbilled, shortDate(it)) }
+            ?: stringResource(R.string.bill_unbilled_no_date),
         glyph = KanakkuGlyphs.Calendar,
     )
 }
@@ -413,6 +444,34 @@ private fun HomeScreenPreview() {
         HomeScreen(
             state = PreviewHomeState,
             monthName = "November",
+            onSelectTab = {},
+            onMonthClick = {},
+            onToggleHideAmounts = {},
+            onOpenSettings = {},
+            onOpenTransactions = {},
+            onOpenReview = {},
+            onOpenCard = {},
+            onOpenUnknownMessages = {},
+            onAddCashSpend = {},
+        )
+    }
+}
+
+/** Home showing October, picked from the month sheet: the whole month, against September. */
+@KanakkuScreenPreviews
+@Composable
+private fun HomeScreenPastMonthPreview() {
+    KanakkuTheme {
+        HomeScreen(
+            state = buildHomeUiState(
+                transactions = SampleTransactions,
+                cards = SampleCards,
+                unknownMessageCount = 6,
+                previousMonthCumulative = emptyList(),
+                today = LocalDate.of(2026, 11, 23),
+                month = YearMonth.of(2026, 10),
+            ),
+            monthName = "October",
             onSelectTab = {},
             onMonthClick = {},
             onToggleHideAmounts = {},

@@ -17,7 +17,10 @@ data class UnknownMessageRow(
     val whenText: String,
     val body: String,
     val kept: Boolean,
-)
+) {
+    // Like RawMessageEntity, it prints no sender or body, so a stray log line cannot leak the SMS.
+    override fun toString() = "UnknownMessageRow(id=$id, kept=$kept)"
+}
 
 /** Builds the "Couldn’t read" rows from the unknown queue, newest first. */
 fun buildUnknownMessageRows(messages: List<UnknownMessage>, today: LocalDate): List<UnknownMessageRow> =

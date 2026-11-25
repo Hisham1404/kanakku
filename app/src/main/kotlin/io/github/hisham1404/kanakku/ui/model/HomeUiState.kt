@@ -1,6 +1,7 @@
 package io.github.hisham1404.kanakku.ui.model
 
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.temporal.ChronoUnit
 
 // UI state is plain Kotlin: no Android, Compose or Room types, so the builders below run in
@@ -22,9 +23,10 @@ data class HomeUiState(
 )
 
 /**
- * The review inbox in short: "3 to review" and who is waiting.
+ * The review inbox in short: "3 to review" and who is waiting. It counts questions, as Review asks
+ * them: one per payee waiting with a category question (decision 18).
  *
- * @property titles the waiting transactions' titles, oldest first: "Tanvi Naidu", "Hilltop Stores".
+ * @property titles each question's title, the oldest first: "Tanvi Naidu", "Hilltop Stores".
  */
 data class ReviewSummary(val count: Int, val titles: List<String>)
 
@@ -44,28 +46,35 @@ data class CardBillItem(
 sealed interface CardBillStatus {
     /**
      * A bill waits to be paid by [dueOn]. [daysOverdue] above 0 means it is late: the only red
-     * in the app. 0 means it is due today; below 0, it is still to come.
+     * in the app. 0 means it is due today; below 0, it is still to come. Both are null when no
+     * due date is known.
      */
-    data class Due(val dueOn: LocalDate, val daysOverdue: Long) : CardBillStatus {
-        val isOverdue: Boolean get() = daysOverdue > 0
+    data class Due(val dueOn: LocalDate?, val daysOverdue: Long?) : CardBillStatus {
+        val isOverdue: Boolean get() = (daysOverdue ?: 0) > 0
     }
 
-    /** Nothing is due; the spend so far waits for the statement on [statementOn]. */
-    data class Unbilled(val statementOn: LocalDate) : CardBillStatus
+    /** Nothing is due; the spend so far waits for the statement on [statementOn], if known. */
+    data class Unbilled(val statementOn: LocalDate?) : CardBillStatus
 }
 
-/** Builds [HomeUiState] from the ledger, as of [today]. */
+/**
+ * Builds [HomeUiState] from the ledger, as of [today]. The hero shows [month]: this month, or a
+ * past month you picked (decision 17). Review and the card bills are always as of today.
+ *
+ * @param previousMonthCumulative the running spend of the month before [month].
+ */
 fun buildHomeUiState(
     transactions: List<LedgerTransaction>,
     cards: List<CardAccount>,
     unknownMessageCount: Int,
     previousMonthCumulative: List<Long>,
     today: LocalDate,
+    month: YearMonth = YearMonth.from(today),
 ): HomeUiState {
-    val waiting = transactions.filter { it.needsReview }.sortedBy { it.dateTime }
+    val waiting = reviewQuestions(transactions).sortedBy { question -> question.rows.minOf { it.dateTime } }
     return HomeUiState(
-        monthSpend = buildMonthSpend(transactions, previousMonthCumulative, today),
-        review = if (waiting.isEmpty()) null else ReviewSummary(waiting.size, waiting.map { it.title }),
+        monthSpend = buildMonthSpend(transactions, previousMonthCumulative, today, month),
+        review = if (waiting.isEmpty()) null else ReviewSummary(waiting.size, waiting.map { it.shown.title }),
         cardBills = cards
             .map { it.toBillItem(today) }
             // sortedBy keeps the cards' own order among equals, so this only lifts overdue ones.
@@ -80,7 +89,7 @@ private fun CardAccount.toBillItem(today: LocalDate): CardBillItem {
         return CardBillItem(
             cardId = id,
             label = shortLabel,
-            status = CardBillStatus.Due(bill.dueOn, ChronoUnit.DAYS.between(bill.dueOn, today)),
+            status = CardBillStatus.Due(bill.dueOn, bill.dueOn?.let { ChronoUnit.DAYS.between(it, today) }),
             amount = DisplayAmount.Rupees(bill.amountPaise),
         )
     }

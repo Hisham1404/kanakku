@@ -22,10 +22,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import io.github.hisham1404.kanakku.parser.categories.Categories
 import io.github.hisham1404.kanakku.ui.icons.KanakkuGlyphs
 import io.github.hisham1404.kanakku.ui.icons.KanakkuIcon
 import io.github.hisham1404.kanakku.ui.icons.glyph
-import io.github.hisham1404.kanakku.ui.model.Category
 import io.github.hisham1404.kanakku.ui.theme.KanakkuShapes
 import io.github.hisham1404.kanakku.ui.theme.KanakkuTheme
 import io.github.hisham1404.kanakku.ui.theme.KanakkuType
@@ -145,18 +145,20 @@ private fun ChipsPreview() {
                 KanakkuChip(label = "Not spend", selected = false, onClick = {})
                 KanakkuChip(label = "To review", selected = false, onClick = {}, reviewDot = true)
             }
+            val groceries = Categories.DEFAULT.first { it.key == Categories.GROCERIES }
+            val food = Categories.DEFAULT.first { it.key == Categories.FOOD }
             ChipRow {
                 KanakkuChip(
-                    label = Category.Groceries.label,
+                    label = groceries.name,
                     selected = true,
                     onClick = {},
-                    glyph = Category.Groceries.glyph,
+                    glyph = groceries.glyph,
                 )
                 KanakkuChip(
-                    label = Category.FoodAndDrinks.label,
+                    label = food.name,
                     selected = false,
                     onClick = {},
-                    glyph = Category.FoodAndDrinks.glyph,
+                    glyph = food.glyph,
                 )
                 MoreChip(label = "More", onClick = {})
             }

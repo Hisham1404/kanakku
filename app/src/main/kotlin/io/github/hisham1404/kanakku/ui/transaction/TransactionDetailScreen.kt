@@ -14,10 +14,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -29,33 +31,43 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.hisham1404.kanakku.R
+import io.github.hisham1404.kanakku.parser.categories.Categories
+import io.github.hisham1404.kanakku.parser.categories.Category
+import io.github.hisham1404.kanakku.parser.ledger.Kind
 import io.github.hisham1404.kanakku.ui.components.ActionRow
-import io.github.hisham1404.kanakku.ui.components.CategoryPickerSheet
+import io.github.hisham1404.kanakku.ui.components.CategoryChipGrid
+import io.github.hisham1404.kanakku.ui.components.CheckboxRow
 import io.github.hisham1404.kanakku.ui.components.DetailAmount
 import io.github.hisham1404.kanakku.ui.components.GlyphTile
 import io.github.hisham1404.kanakku.ui.components.Hairline
+import io.github.hisham1404.kanakku.ui.components.KanakkuBottomSheet
 import io.github.hisham1404.kanakku.ui.components.KanakkuIconButton
 import io.github.hisham1404.kanakku.ui.components.KanakkuScreen
 import io.github.hisham1404.kanakku.ui.components.KanakkuScreenPreviews
+import io.github.hisham1404.kanakku.ui.components.KanakkuSnackbarHost
 import io.github.hisham1404.kanakku.ui.components.KanakkuSwitch
 import io.github.hisham1404.kanakku.ui.components.KanakkuTextButton
+import io.github.hisham1404.kanakku.ui.components.LoadingState
 import io.github.hisham1404.kanakku.ui.components.OriginalSmsWell
+import io.github.hisham1404.kanakku.ui.components.PrimaryButton
 import io.github.hisham1404.kanakku.ui.components.PushedTopBar
+import io.github.hisham1404.kanakku.ui.components.SaveFailedMessage
 import io.github.hisham1404.kanakku.ui.components.SectionHeading
+import io.github.hisham1404.kanakku.ui.components.SheetTitle
+import io.github.hisham1404.kanakku.ui.components.categoryText
 import io.github.hisham1404.kanakku.ui.components.negativeMargin
 import io.github.hisham1404.kanakku.ui.format.formatForeign
 import io.github.hisham1404.kanakku.ui.format.shortDate
 import io.github.hisham1404.kanakku.ui.icons.KanakkuGlyphs
 import io.github.hisham1404.kanakku.ui.icons.KanakkuIcon
 import io.github.hisham1404.kanakku.ui.icons.glyph
-import io.github.hisham1404.kanakku.ui.model.Category
 import io.github.hisham1404.kanakku.ui.model.CategoryReason
 import io.github.hisham1404.kanakku.ui.model.LedgerTransaction
 import io.github.hisham1404.kanakku.ui.model.SampleTransactions
 import io.github.hisham1404.kanakku.ui.model.SpendCounting
 import io.github.hisham1404.kanakku.ui.model.TransactionDetailUiState
-import io.github.hisham1404.kanakku.ui.model.TransactionKind
 import io.github.hisham1404.kanakku.ui.model.buildTransactionDetailUiState
+import io.github.hisham1404.kanakku.ui.model.categoryLabel
 import io.github.hisham1404.kanakku.ui.model.displayAmount
 import io.github.hisham1404.kanakku.ui.theme.KanakkuSizes
 import io.github.hisham1404.kanakku.ui.theme.KanakkuTheme
@@ -77,6 +89,10 @@ fun TransactionDetailRoute(
 ) {
     // collectAsStateWithLifecycle turns the StateFlow into Compose state; `by` reads its value.
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val saveFailed by viewModel.saveFailed.collectAsStateWithLifecycle()
+    // The queue of short messages at the bottom; remember keeps it between redraws.
+    val snackbarHostState = remember { SnackbarHostState() }
+    SaveFailedMessage(saveFailed, snackbarHostState, onShown = viewModel::clearSaveFailed)
     TransactionDetailScreen(
         state = state,
         onBack = onBack,
@@ -88,6 +104,7 @@ fun TransactionDetailRoute(
         onSplit = {},
         onAddNote = {},
         modifier = modifier,
+        snackbarHost = { KanakkuSnackbarHost(snackbarHostState) },
     )
 }
 
@@ -98,26 +115,31 @@ fun TransactionDetailRoute(
  *
  * Stateless apart from whether the category sheet is open: the caller owns the data.
  *
- * @param state the transaction, or null while the ledger loads (only the top bar shows).
+ * @param state the transaction, or null while the ledger loads (the top bar and a quiet
+ * "Loading" show).
  * @param onSetCounted the "Counted in November spend" switch.
- * @param onChangeCategory a category picked from the sheet that "Change" opens.
+ * @param onChangeCategory a category saved from the sheet that "Change" opens, and whether to
+ * always put this merchant there ("Always put X in Y", decision 22).
+ * @param snackbarHost where short messages show, such as a change that could not be saved.
  */
 @Composable
 fun TransactionDetailScreen(
     state: TransactionDetailUiState?,
     onBack: () -> Unit,
     onSetCounted: (Boolean) -> Unit,
-    onChangeCategory: (Category) -> Unit,
+    onChangeCategory: (category: Category, always: Boolean) -> Unit,
     onMoreOptions: () -> Unit,
     onMarkAsTransfer: () -> Unit,
     onSplit: () -> Unit,
     onAddNote: () -> Unit,
     modifier: Modifier = Modifier,
+    snackbarHost: @Composable () -> Unit = {},
 ) {
     // Whether the category sheet is open. rememberSaveable keeps it when the phone turns.
     var choosingCategory by rememberSaveable { mutableStateOf(false) }
     KanakkuScreen(
         modifier = modifier,
+        snackbarHost = snackbarHost,
         topBar = {
             PushedTopBar(title = null, onNavigate = onBack) {
                 KanakkuIconButton(
@@ -139,13 +161,74 @@ fun TransactionDetailScreen(
                 onSplit = onSplit,
                 onAddNote = onAddNote,
             )
+        } else {
+            LoadingState(Modifier.padding(padding))
         }
     }
     if (choosingCategory && state != null) {
-        CategoryPickerSheet(
-            selected = state.transaction.category,
-            onPick = onChangeCategory,
+        ChangeCategorySheet(
+            merchant = state.transaction.title,
+            categories = state.categories,
+            current = state.transaction.category,
+            canRemember = state.canRemember,
+            onSave = onChangeCategory,
             onDismissRequest = { choosingCategory = false },
+        )
+    }
+}
+
+/**
+ * The sheet "Change" opens (decision 22): pick a category, then Save. With a merchant to
+ * remember, "Always put X in Y" shows under the chips, as on Review: ticked, every payment to
+ * this merchant goes there from now on. A tap on a chip only picks it, so the box can be ticked
+ * before saving.
+ *
+ * @param current the transaction's category now, picked when the sheet opens.
+ */
+@Composable
+private fun ChangeCategorySheet(
+    merchant: String,
+    categories: List<Category>,
+    current: Category?,
+    canRemember: Boolean,
+    onSave: (category: Category, always: Boolean) -> Unit,
+    onDismissRequest: () -> Unit,
+) {
+    // What is picked and ticked lives only while the sheet is open. rememberSaveable keeps both
+    // when the phone turns; it saves the category's key, a plain string.
+    var pickedKey by rememberSaveable { mutableStateOf(current?.key) }
+    var always by rememberSaveable { mutableStateOf(false) }
+    val picked = categories.firstOrNull { it.key == pickedKey }
+    KanakkuBottomSheet(onDismissRequest = onDismissRequest) { close ->
+        SheetTitle(stringResource(R.string.category_sheet_title))
+        CategoryChipGrid(
+            categories = categories,
+            selected = picked,
+            onSelect = { pickedKey = it.key },
+            modifier = Modifier.padding(top = 4.dp),
+        )
+        if (canRemember && picked != null) {
+            CheckboxRow(
+                text = stringResource(R.string.review_always_put, merchant, picked.name),
+                checked = always,
+                onCheckedChange = { always = it },
+                // The row brings its own 20 dp gutter; the sheet has one already.
+                modifier = Modifier
+                    .padding(top = 4.dp)
+                    .negativeMargin(horizontal = 20.dp),
+            )
+        }
+        PrimaryButton(
+            text = stringResource(R.string.detail_save_category),
+            onClick = {
+                if (picked != null) {
+                    onSave(picked, always)
+                    close()
+                }
+            },
+            // Nothing to save until the category or the box changes.
+            enabled = picked != null && (picked.key != current?.key || always),
+            modifier = Modifier.padding(top = 12.dp),
         )
     }
 }
@@ -188,8 +271,8 @@ private fun DetailContent(
             modifier = Modifier.padding(top = 12.dp),
         )
         Column(Modifier.padding(top = 8.dp)) {
-            // Marking as a transfer and splitting only make sense for spend.
-            val isSpend = transaction.kind == TransactionKind.Spend
+            // Marking as a transfer and splitting only make sense for money that went out as spend.
+            val isSpend = state.offersSpendActions
             if (isSpend) {
                 ActionRow(
                     glyph = KanakkuGlyphs.Transfer,
@@ -218,7 +301,7 @@ private fun DetailContent(
 private fun Header(state: TransactionDetailUiState) {
     val transaction = state.transaction
     Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp)) {
-        GlyphTile(glyph = transaction.category.glyph, large = true)
+        GlyphTile(glyph = transaction.categoryLabel.glyph, large = true)
         Text(
             text = transaction.title,
             style = KanakkuType.headline,
@@ -260,12 +343,12 @@ private fun CategoryBlock(
         ) {
             // The glyph sits in a 40 dp slot, centred on the category's first line.
             Box(Modifier.size(width = KanakkuSizes.tile, height = 22.dp), contentAlignment = Alignment.Center) {
-                KanakkuIcon(transaction.category.glyph, size = 20.dp, tint = colors.ink)
+                KanakkuIcon(transaction.categoryLabel.glyph, size = 20.dp, tint = colors.ink)
             }
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = transaction.category.label,
+                        text = categoryText(transaction.categoryLabel),
                         style = KanakkuType.rowTitle,
                         color = colors.ink,
                         modifier = Modifier.weight(1f),
@@ -281,12 +364,15 @@ private fun CategoryBlock(
                         )
                     }
                 }
-                Text(
-                    text = reasonText(transaction),
-                    style = KanakkuType.body,
-                    color = colors.ink2,
-                    modifier = Modifier.padding(top = 4.dp),
-                )
+                val reason = reasonText(transaction)
+                if (reason.isNotEmpty()) {
+                    Text(
+                        text = reason,
+                        style = KanakkuType.body,
+                        color = colors.ink2,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
             }
         }
         CountingRow(state = state, onSetCounted = onSetCounted)
@@ -347,20 +433,26 @@ private fun CountingRow(state: TransactionDetailUiState, onSetCounted: (Boolean)
     }
 }
 
-/** Why the category was chosen, in plain words: the heart of "show the working". */
+/**
+ * Why the category was chosen, in plain words: the heart of "show the working". A kind that gets
+ * no category has no category reason, so it says why it has its kind, in the ledger's words.
+ */
 @Composable
 private fun reasonText(transaction: LedgerTransaction): String {
     val title = transaction.title
-    val category = transaction.category.label
+    val category = categoryText(transaction.categoryLabel)
     // A `when` over a sealed interface must cover every reason; the compiler checks.
     return when (val reason = transaction.reason) {
+        null -> transaction.kindReason
         is CategoryReason.YourRule -> stringResource(R.string.reason_your_rule, reason.rule)
         is CategoryReason.YourEarlierChoice -> {
+            val chosenOn = reason.chosenOn
             val lastMonth = YearMonth.from(transaction.dateTime).minusMonths(1)
-            if (YearMonth.from(reason.chosenOn) == lastMonth) {
-                stringResource(R.string.reason_your_choice_last_month, title, category)
-            } else {
-                stringResource(R.string.reason_your_choice_on, title, category, shortDate(reason.chosenOn))
+            when {
+                chosenOn == null -> stringResource(R.string.reason_your_choice, title, category)
+                YearMonth.from(chosenOn) == lastMonth ->
+                    stringResource(R.string.reason_your_choice_last_month, title, category)
+                else -> stringResource(R.string.reason_your_choice_on, title, category, shortDate(chosenOn))
             }
         }
         CategoryReason.MerchantList -> stringResource(R.string.reason_merchant_list, title, category)
@@ -370,6 +462,13 @@ private fun reasonText(transaction: LedgerTransaction): String {
         CategoryReason.PaymentToPerson -> stringResource(R.string.reason_payment_to_person)
         CategoryReason.NoMatch -> stringResource(R.string.reason_no_match)
         CategoryReason.ChosenByYou -> stringResource(R.string.reason_chosen_by_you)
+        // Only a fee and a cash withdrawal take their category from their kind.
+        CategoryReason.ByKind -> when (transaction.kind) {
+            Kind.FEE -> stringResource(R.string.reason_kind_fee, category)
+            Kind.CASH_WITHDRAWAL -> stringResource(R.string.reason_kind_cash, category)
+            Kind.SPEND, Kind.REFUND, Kind.INCOME, Kind.SELF_TRANSFER, Kind.CARD_PAYMENT, Kind.INVESTMENT ->
+                stringResource(R.string.reason_kind_other)
+        }
     }
 }
 
@@ -384,20 +483,20 @@ private fun notCountedText(state: TransactionDetailUiState): String {
     }
     val linked = transaction.linkedAccountLabel
     return when (transaction.kind) {
-        TransactionKind.Income -> stringResource(R.string.kind_income)
-        TransactionKind.SelfTransfer -> if (linked != null) {
+        Kind.INCOME -> stringResource(R.string.kind_income)
+        Kind.SELF_TRANSFER -> if (linked != null) {
             stringResource(R.string.kind_self_transfer_to, linked)
         } else {
             stringResource(R.string.kind_self_transfer)
         }
-        TransactionKind.CardBill -> if (linked != null) {
+        Kind.CARD_PAYMENT -> if (linked != null) {
             stringResource(R.string.kind_card_bill_for, linked)
         } else {
             stringResource(R.string.kind_card_bill)
         }
-        TransactionKind.Investment -> stringResource(R.string.kind_investment)
-        // Spend and refunds have the switch instead of this line.
-        TransactionKind.Spend, TransactionKind.Refund -> ""
+        Kind.INVESTMENT -> stringResource(R.string.kind_investment)
+        // The kinds that can count as spend have the switch instead of this line.
+        Kind.SPEND, Kind.FEE, Kind.CASH_WITHDRAWAL, Kind.REFUND -> ""
     }
 }
 
@@ -407,10 +506,10 @@ private fun notCountedText(state: TransactionDetailUiState): String {
 private fun TransactionDetailPreview() {
     KanakkuTheme {
         TransactionDetailScreen(
-            state = buildTransactionDetailUiState(SampleTransactions.single { it.id == 7L }),
+            state = buildTransactionDetailUiState(SampleTransactions.single { it.id == 7L }, Categories.DEFAULT),
             onBack = {},
             onSetCounted = {},
-            onChangeCategory = {},
+            onChangeCategory = { _, _ -> },
             onMoreOptions = {},
             onMarkAsTransfer = {},
             onSplit = {},
@@ -425,10 +524,10 @@ private fun TransactionDetailPreview() {
 private fun TransactionDetailTransferPreview() {
     KanakkuTheme {
         TransactionDetailScreen(
-            state = buildTransactionDetailUiState(SampleTransactions.single { it.id == 16L }),
+            state = buildTransactionDetailUiState(SampleTransactions.single { it.id == 16L }, Categories.DEFAULT),
             onBack = {},
             onSetCounted = {},
-            onChangeCategory = {},
+            onChangeCategory = { _, _ -> },
             onMoreOptions = {},
             onMarkAsTransfer = {},
             onSplit = {},

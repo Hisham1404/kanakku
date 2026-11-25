@@ -171,7 +171,7 @@ class LedgerNotesTest {
 
     private fun assertNetsToZero(replay: LedgerReplay) {
         for (countCash in listOf(true, false)) {
-            val line = spendline(YearMonth.from(TEST_DAY), replay.entries, countCash)
+            val line = spendline(YearMonth.from(TEST_DAY), replay.rows, countCash)
             assertEquals(0L, line.totalPaise, "cash counted: $countCash")
         }
     }
@@ -244,7 +244,7 @@ class LedgerNotesTest {
         assertEquals(120_000L, card.amountPaise)
 
         assertTrue(replay.entries.none { it.kind == Kind.INCOME })
-        assertEquals(-120_000L, spendline(YearMonth.from(sweepDay), replay.entries).totalPaise, "Only the refund changes spending")
+        assertEquals(-120_000L, spendline(YearMonth.from(sweepDay), replay.rows).totalPaise, "Only the refund changes spending")
     }
 
     @Test
@@ -274,7 +274,7 @@ class LedgerNotesTest {
         assertEquals(PairType.CARD_BILL, pair.type)
         assertEquals(PairStrength.STRONG, pair.strength)
         assertEquals(payment.entryId, pair.match.id)
-        assertEquals(0L, spendline(YearMonth.from(TEST_DAY), replay.entries).totalPaise)
+        assertEquals(0L, spendline(YearMonth.from(TEST_DAY), replay.rows).totalPaise)
         assertTrue(replay.rows.all { it.kindSure }, "The pair makes the payment's kind sure")
         assertTrue(replay.rows.none { it.needsReview }, "So neither row waits for review")
     }
@@ -306,7 +306,7 @@ class LedgerNotesTest {
         val pair = assertNotNull(moneyBack.pair, "The payment, 8 days and 4 hours earlier, is still among the rows looked at")
         assertEquals(PairType.REVERSAL, pair.type)
         assertEquals(payment.entryId, pair.match.id)
-        assertEquals(0L, spendline(YearMonth.from(TEST_DAY), replay.entries).totalPaise)
+        assertEquals(0L, spendline(YearMonth.from(TEST_DAY), replay.rows).totalPaise)
     }
 
     // Note 4.
@@ -481,7 +481,7 @@ class LedgerNotesTest {
         assertEquals(45_000L, row.amountPaise)
         assertEquals(Kind.SPEND, row.kind)
         assertFalse(row.excluded)
-        assertEquals(45_000L, spendline(YearMonth.from(TEST_DAY), replay.entries).totalPaise)
+        assertEquals(45_000L, spendline(YearMonth.from(TEST_DAY), replay.rows).totalPaise)
     }
 
     @Test
@@ -492,7 +492,7 @@ class LedgerNotesTest {
         assertEquals(first.entryId, possible.originalId)
         assertFalse(possible.sure)
         assertTrue(replay.entries.none { it.excluded })
-        assertEquals(90_000L, spendline(YearMonth.from(TEST_DAY), replay.entries).totalPaise)
+        assertEquals(90_000L, spendline(YearMonth.from(TEST_DAY), replay.rows).totalPaise)
     }
 
     // Card bills and catch-up scans.

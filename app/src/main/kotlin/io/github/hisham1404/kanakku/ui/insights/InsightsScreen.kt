@@ -17,6 +17,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -38,13 +41,17 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.hisham1404.kanakku.R
+import io.github.hisham1404.kanakku.parser.categories.Categories
 import io.github.hisham1404.kanakku.ui.components.KanakkuListRow
 import io.github.hisham1404.kanakku.ui.components.KanakkuScreenPreviews
+import io.github.hisham1404.kanakku.ui.components.LoadingState
 import io.github.hisham1404.kanakku.ui.components.MonthPicker
+import io.github.hisham1404.kanakku.ui.components.MonthSheet
 import io.github.hisham1404.kanakku.ui.components.RowAmount
 import io.github.hisham1404.kanakku.ui.components.SectionHeading
 import io.github.hisham1404.kanakku.ui.components.TabScreen
 import io.github.hisham1404.kanakku.ui.components.TabTitleRow
+import io.github.hisham1404.kanakku.ui.components.categoryText
 import io.github.hisham1404.kanakku.ui.format.formatMoney
 import io.github.hisham1404.kanakku.ui.icons.KanakkuGlyphs
 import io.github.hisham1404.kanakku.ui.icons.KanakkuIcon
@@ -84,16 +91,27 @@ fun InsightsRoute(
 ) {
     // The StateFlow becomes Compose state; `by` reads its current value.
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val month by viewModel.month.collectAsStateWithLifecycle()
+    val monthOptions by viewModel.monthOptions.collectAsStateWithLifecycle()
+    // Whether the month sheet is open. rememberSaveable keeps it open when the phone turns.
+    var choosingMonth by rememberSaveable { mutableStateOf(false) }
     InsightsScreen(
         state = state,
-        monthName = viewModel.monthName,
+        monthName = month.label,
         onSelectTab = onSelectTab,
-        // Choosing another month comes later; for now the picker shows this month only.
-        onMonthClick = {},
+        onMonthClick = { choosingMonth = true },
         onToggleAllCategories = viewModel::toggleAllCategories,
         onOpenNotSpend = onOpenNotSpend,
         modifier = modifier,
     )
+    if (choosingMonth) {
+        MonthSheet(
+            options = monthOptions,
+            selected = month.month,
+            onSelect = viewModel::chooseMonth,
+            onDismissRequest = { choosingMonth = false },
+        )
+    }
 }
 
 /**
@@ -102,8 +120,9 @@ fun InsightsRoute(
  *
  * Stateless: it draws [state] and reports taps through the lambdas.
  *
- * @param state what to show, or null while the ledger loads.
- * @param monthName this month's name for the month control, known before [state] arrives.
+ * @param state what to show, or null while the ledger loads (then a quiet "Loading").
+ * @param monthName the name of the month shown, for the month control, known before [state]
+ * arrives: this month's, or the one picked from the month sheet (decision 17).
  */
 @Composable
 fun InsightsScreen(
@@ -132,6 +151,8 @@ fun InsightsScreen(
                 onToggleAllCategories = onToggleAllCategories,
                 onOpenNotSpend = onOpenNotSpend,
             )
+        } else {
+            LoadingState(Modifier.padding(padding))
         }
     }
 }
@@ -170,7 +191,12 @@ private fun InsightsContent(
         )
         if (previousTotal != null) {
             SpendlineLegend(
-                currentLabel = stringResource(R.string.insights_so_far, monthSpend.monthName),
+                // A past month is over: its whole spend, not "so far".
+                currentLabel = if (monthSpend.isPast) {
+                    monthSpend.monthName
+                } else {
+                    stringResource(R.string.insights_so_far, monthSpend.monthName)
+                },
                 currentPaise = monthSpend.spentPaise,
                 previousLabel = monthSpend.previousMonthName,
                 previousPaise = previousTotal,
@@ -263,9 +289,9 @@ private fun CategoryBarRow(spend: CategorySpend, largestPaise: Long) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(KanakkuSizes.tileGap),
     ) {
-        GlyphSlot(spend.category.glyph)
+        GlyphSlot(spend.label.glyph)
         Text(
-            text = spend.category.label,
+            text = categoryText(spend.label),
             style = KanakkuType.rowTitle,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -399,6 +425,7 @@ private val NotCountedKind.glyph: ImageVector
 private fun previewInsightsState(showAllCategories: Boolean): InsightsUiState =
     buildInsightsUiState(
         transactions = SampleTransactions,
+        categories = Categories.DEFAULT,
         previousMonthCumulative = SampleOctoberCumulative,
         today = LocalDate.of(2026, 11, 23),
         showAllCategories = showAllCategories,

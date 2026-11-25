@@ -42,6 +42,7 @@ class ParseRunnerTest {
     private val receivedAt = ZonedDateTime.parse("2026-11-21T10:15:00+05:30").toInstant().toEpochMilli()
     private val dayMs = 24 * 60 * 60 * 1_000L
 
+    private val iciciSavings = AccountEntity(id = 1, name = "ICICI savings", type = AccountType.BANK_ACCOUNT, bank = Bank.ICICI, digits = "512", createdAt = 0)
     private val iciciCard = AccountEntity(id = 3, name = "ICICI card", type = AccountType.CREDIT_CARD, bank = Bank.ICICI, digits = "4001", createdAt = 0)
     private val sliceCard = AccountEntity(id = 5, name = "slice card", type = AccountType.CREDIT_CARD, bank = Bank.SLICE, digits = null, createdAt = 0)
 
@@ -90,6 +91,8 @@ class ParseRunnerTest {
 
     @Test
     fun `a bank alert becomes a ledger row, and the message records who parsed it`() = runTest {
+        // The account the alert names is yours: a row whose account is not added counts nowhere and asks nothing (decision 26).
+        dao.accounts += iciciSavings
         stored(1, upiDebit)
 
         assertEquals(0, runner.parse(listOf(1)))
@@ -102,6 +105,7 @@ class ParseRunnerTest {
 
         val row = dao.transactions.single()
         assertEquals(1L, row.rawMessageId)
+        assertEquals(iciciSavings.id, row.accountId)
         assertEquals(124_000L, row.amountPaise)
         assertEquals(Direction.DEBIT, row.direction)
         assertEquals("512", row.accountDigits)

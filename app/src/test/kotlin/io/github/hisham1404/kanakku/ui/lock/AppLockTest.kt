@@ -5,7 +5,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import io.github.hisham1404.kanakku.ui.model.LockTimeout
-import io.github.hisham1404.kanakku.ui.model.SettingsStore
+import io.github.hisham1404.kanakku.ui.model.FakeSettingsStore
 import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -18,7 +18,7 @@ import kotlin.test.assertTrue
 class AppLockTest {
 
     private var clockMillis = 0L
-    private val settings = SettingsStore()
+    private val settings = FakeSettingsStore()
     private val appLock = AppLock(settings, now = { clockMillis })
 
     private val locked: Boolean get() = appLock.isLocked.value
@@ -145,21 +145,63 @@ class AppLockTest {
     }
 
     @Test
-    fun watchingFollowsTheAppOnceEvenWhenCalledTwice() {
-        val processLifecycle = FakeLifecycle()
-        appLock.watch(processLifecycle)
-        appLock.watch(processLifecycle)
-        assertEquals(1, processLifecycle.observers.size)
+    fun theActivitysOwnStopCountsSoImmediatelyLocksAtOnce() {
+        settings.setLockTimeout(LockTimeout.Immediately)
+        val activity = FakeLifecycle()
+        appLock.watch(activity, isChangingConfigurations = { false })
+        appLock.turnOn()
+
+        activity.stop()
+        activity.start()
+        assertTrue(locked)
+    }
+
+    @Test
+    fun turningThePhoneDoesNotLock() {
+        settings.setLockTimeout(LockTimeout.Immediately)
+        val activity = FakeLifecycle()
+        appLock.watch(activity, isChangingConfigurations = { true })
+        appLock.turnOn()
+
+        activity.stop()
+        // Android builds a new activity, which is watched in its turn.
+        val rebuilt = FakeLifecycle()
+        appLock.watch(rebuilt, isChangingConfigurations = { false })
+        rebuilt.start()
+        assertFalse(locked)
+    }
+
+    @Test
+    fun everyNewActivityIsFollowed() {
+        appLock.watch(FakeLifecycle(), isChangingConfigurations = { false })
+        val second = FakeLifecycle()
+        appLock.watch(second, isChangingConfigurations = { false })
+        assertEquals(1, second.observers.size)
 
         appLock.turnOn()
-        val observer = processLifecycle.observers.single() as DefaultLifecycleObserver
-        val owner = object : LifecycleOwner {
-            override val lifecycle: Lifecycle = processLifecycle
-        }
-        observer.onStop(owner)
+        second.stop()
         clockMillis += 60_000
-        observer.onStart(owner)
+        second.start()
         assertTrue(locked)
+    }
+
+    @Test
+    fun aProcessRestoredAfterDeathStartsLocked() {
+        // Android ended the process in the background and now restores the activity: MainActivity
+        // does not call lock() (it has saved state), but the new AppLock starts locked.
+        settings.setAppLockEnabled(true)
+        val restored = AppLock(settings, now = { clockMillis })
+        assertTrue(restored.isLocked.value)
+        assertTrue(lockScreenShows(settingsLoaded = true, lockOn = true, locked = restored.isLocked.value))
+    }
+
+    @Test
+    fun theLockScreenShowsWhileTheSettingsAreRead() {
+        // Before the settings are read, the app cannot know whether the lock is on: it shows the
+        // lock screen whatever the other values say (decision 15).
+        assertTrue(lockScreenShows(settingsLoaded = false, lockOn = false, locked = false))
+        assertFalse(lockScreenShows(settingsLoaded = true, lockOn = false, locked = true))
+        assertFalse(lockScreenShows(settingsLoaded = true, lockOn = true, locked = false))
     }
 
     /** A lifecycle that only keeps its observers, so the test can call them. */
@@ -174,5 +216,13 @@ class AppLockTest {
         override fun removeObserver(observer: LifecycleObserver) {
             observers -= observer
         }
+
+        private val owner = object : LifecycleOwner {
+            override val lifecycle: Lifecycle = this@FakeLifecycle
+        }
+
+        fun start() = observers.forEach { (it as DefaultLifecycleObserver).onStart(owner) }
+
+        fun stop() = observers.forEach { (it as DefaultLifecycleObserver).onStop(owner) }
     }
 }

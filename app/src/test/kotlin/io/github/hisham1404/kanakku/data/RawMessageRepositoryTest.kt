@@ -2,11 +2,15 @@ package io.github.hisham1404.kanakku.data
 
 import io.github.hisham1404.kanakku.data.db.MessageSource
 import io.github.hisham1404.kanakku.data.db.ParseStatus
+import io.github.hisham1404.kanakku.data.db.RawMessageEntity
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /** Every message is made up, in the shapes of the parser's fixtures. The fake DAO is in Fakes.kt. */
 class RawMessageRepositoryTest {
@@ -26,6 +30,19 @@ class RawMessageRepositoryTest {
         subId: Int? = 1,
         source: MessageSource = MessageSource.LIVE,
     ) = IncomingSms(sender, body, receivedAt, sentAt, subId, source)
+
+    /** A stored message with [status]; its made-up text does not matter here. */
+    private fun storedRow(id: Long, status: ParseStatus) = RawMessageEntity(
+        id = id,
+        sender = "AX-ICICIT-S",
+        body = "Made-up text about an invented shop, Quillfeather Stores",
+        receivedAt = sentAt + id,
+        sentAt = null,
+        subId = null,
+        source = MessageSource.INBOX_SCAN,
+        dedupeKey = "key-$id",
+        parseStatus = status,
+    )
 
     @Test
     fun `a bank alert is stored as it arrived, waiting for the parser`() = runTest {
@@ -109,5 +126,26 @@ class RawMessageRepositoryTest {
         assertEquals(listOf(alreadyStored, newIds.single()), dao.rows.map { it.id })
         assertEquals(MessageSource.INBOX_SCAN, dao.rows.last().source)
         assertEquals(emptyList<Long>(), repository.saveAll(listOf(second)))
+    }
+
+    @Test
+    fun `not money takes an unknown message out of the queue and keeps it, and keep stops it asking`() = runTest {
+        dao.rows += storedRow(1, ParseStatus.UNKNOWN)
+        dao.rows += storedRow(2, ParseStatus.UNKNOWN)
+        dao.rows += storedRow(3, ParseStatus.TRANSACTION)
+
+        repository.markNotMoney(1)
+        repository.keep(2)
+        // A message that is no longer unknown is left as it is.
+        repository.markNotMoney(3)
+        repository.keep(3)
+
+        assertEquals(ParseStatus.NOT_MONEY, dao.rows.single { it.id == 1L }.parseStatus, "Kept, with its new status")
+        assertEquals(listOf(2L), repository.unknownQueue().first().map { it.id })
+        assertTrue(dao.rows.single { it.id == 2L }.kept)
+        assertEquals(0, repository.unknownWaitingCount().first(), "A kept message stops asking")
+        assertEquals(1, repository.unknownCount().first(), "It stays in the queue")
+        assertEquals(ParseStatus.TRANSACTION, dao.rows.single { it.id == 3L }.parseStatus)
+        assertFalse(dao.rows.single { it.id == 3L }.kept)
     }
 }

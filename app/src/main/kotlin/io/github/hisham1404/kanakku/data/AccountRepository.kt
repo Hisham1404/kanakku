@@ -5,11 +5,13 @@ import io.github.hisham1404.kanakku.data.db.AccountDao
 import io.github.hisham1404.kanakku.data.db.AccountEntity
 import io.github.hisham1404.kanakku.data.db.AccountWithCards
 import io.github.hisham1404.kanakku.data.db.CardCycleDao
+import io.github.hisham1404.kanakku.data.db.CardBillWithDate
 import io.github.hisham1404.kanakku.data.db.CardCycleEntity
 import io.github.hisham1404.kanakku.parser.Bank
 import io.github.hisham1404.kanakku.parser.ledger.AccountType
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
+import java.time.LocalDate
 
 /**
  * Your accounts, cards and cash, and each card's statements.
@@ -85,6 +87,34 @@ class AccountRepository(
 
     /** One card's statements, latest due date first. */
     fun cardCycles(accountId: Long): Flow<List<CardCycleEntity>> = cardCycles.observeForAccount(accountId)
+
+    /** Every card statement with the time its SMS came, as they change (decision 21). */
+    fun billsWithDates(): Flow<List<CardBillWithDate>> = cardCycles.observeAllWithDates()
+
+    /**
+     * "Mark paid" (decision 21): marks the latest bill of card [cardId] paid on [today], or, with
+     * [paid] false, takes that mark off again (Undo). Returns false when the card has no bill.
+     */
+    suspend fun setLastBillPaid(cardId: Long, paid: Boolean, today: LocalDate): Boolean {
+        val card = accounts.all().firstOrNull { it.account.id == cardId }?.account ?: return false
+        val latest = latestBill(cardCycles.billsWithDates(cardId).map { it.toCardBill() }, card.statementDay) ?: return false
+        cardCycles.setPaidOn(latest.id, if (paid) today else null)
+        return true
+    }
+
+    /**
+     * Saves the short names you gave on onboarding's step 3, by account id, in one transaction with
+     * one rebuild request, as every account change has (decision 26). A blank name is skipped.
+     */
+    suspend fun rename(names: Map<Long, String>) {
+        settings.saveWithRebuild {
+            val stored = accounts.all().associateBy { it.account.id }
+            for ((id, name) in names) {
+                val account = stored[id]?.account ?: continue
+                if (name.isNotBlank()) accounts.update(account.copy(name = name.trim()))
+            }
+        }
+    }
 
     /**
      * Runs [afterCardChange]. The account is already saved, with its rebuild request, so a failure

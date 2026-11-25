@@ -69,6 +69,8 @@ class ParserUpgrade(
             record.parseStatus == ParseStatus.PENDING -> false
             // The detector runs before every set, so a new one may read any message as an OTP now.
             otpDetectorChanged -> true
+            // You said it holds no money: only the OTP detector, above, may read it again.
+            record.parseStatus == ParseStatus.NOT_MONEY -> false
             // No template recognised it, so it records no version.
             record.parserSet == null -> versionsChanged
             // Read by another version of its set, or by a set that no longer exists.

@@ -31,7 +31,7 @@ class KindTest {
     fun `spend and fee count as spending, refund lowers it, cash follows the setting, the rest never count`() {
         val account = TestAccounts.SBI_SAVINGS
         fun effect(kind: Kind, direction: Direction, countCash: Boolean) =
-            spendingPaise(entry(1, account, direction, kind, amountPaise = 10_000), null, countCash)
+            spendPaise(entry(1, account, direction, kind, amountPaise = 10_000).asRow(), null, countCash)
 
         for (countCash in listOf(true, false)) {
             assertEquals(10_000, effect(Kind.SPEND, Direction.DEBIT, countCash))

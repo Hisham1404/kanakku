@@ -33,7 +33,8 @@ class LedgerInputs(
     /** A pipeline with everything as it is stored now. */
     suspend fun pipeline(): LedgerPipeline {
         val context = LedgerContext(
-            accounts = accounts.active().map { it.toAccount() },
+            // Archived accounts too, marked: their rows keep them, but count nowhere (decision 26).
+            accounts = accounts.all().map { it.toAccount() },
             selfNames = settings.selfNames(),
             selfVpas = settings.ownUpiIds(),
         )
@@ -47,8 +48,8 @@ class LedgerInputs(
 }
 
 /**
- * The account as the ledger rules see it. Only a bank account has debit cards; any card digits
- * stored on another type are left out.
+ * The account as the ledger rules see it, archived or not. Only a bank account has debit cards;
+ * any card digits stored on another type are left out.
  */
 fun AccountWithCards.toAccount(): Account = Account(
     id = account.id,
@@ -57,4 +58,5 @@ fun AccountWithCards.toAccount(): Account = Account(
     type = account.type,
     digits = account.digits,
     cardDigits = if (account.type == AccountType.BANK_ACCOUNT) cards.map { it.digits } else emptyList(),
+    archived = account.archived,
 )

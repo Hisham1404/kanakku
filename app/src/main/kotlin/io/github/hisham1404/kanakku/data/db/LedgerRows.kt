@@ -14,12 +14,12 @@ import java.time.Instant
 // LedgerRow, though LedgerRow lives in the parser module and knows nothing of Room.
 
 /**
- * The row as the ledger rules see it. Only a row read from an SMS has one; a manual entry has no
- * SMS for the rules to read, so asking for its entry fails.
+ * The row as the ledger rules see it. A row you entered by hand has no SMS ([rawMessageId] is
+ * null): the rules keep it as it is and never compare an SMS with it (decision 42).
  */
 fun TransactionEntity.toLedgerEntry(): LedgerEntry = LedgerEntry(
     id = id,
-    rawSmsId = requireNotNull(rawMessageId) { "Only rows read from an SMS go through the ledger rules" },
+    rawSmsId = rawMessageId,
     bank = bank,
     accountId = accountId,
     accountType = accountType,
@@ -69,16 +69,18 @@ fun TransactionEntity.toLedgerRow(): LedgerRow = LedgerRow(
     duplicate = duplicateOf?.let { DuplicateMatch(it, duplicateReason.orEmpty(), sure = duplicateSure ?: true) },
     review = reviewReasons,
     byHand = byHand(),
+    keptAside = keptAside,
+    notAdded = notAdded,
 )
 
 /**
- * The row to store for [this] pipeline row, read from an SMS. [createdAt] and [updatedAt] are in
- * epoch milliseconds; a row already stored keeps its own [createdAt].
+ * The row to store for [this] pipeline row: read from an SMS, or entered by hand when it has none.
+ * [createdAt] and [updatedAt] are in epoch milliseconds; a row already stored keeps its own [createdAt].
  */
 fun LedgerRow.toEntity(createdAt: Long, updatedAt: Long): TransactionEntity = TransactionEntity(
     id = entry.id,
     rawMessageId = entry.rawSmsId,
-    source = TxnSource.SMS,
+    source = if (entry.isManual) TxnSource.MANUAL else TxnSource.SMS,
     accountId = entry.accountId,
     accountType = entry.accountType,
     bank = entry.bank,
@@ -115,6 +117,8 @@ fun LedgerRow.toEntity(createdAt: Long, updatedAt: Long): TransactionEntity = Tr
     linkedTxnId = entry.linkedId,
     derived = entry.derived,
     excluded = entry.excluded,
+    keptAside = keptAside,
+    notAdded = notAdded,
     handKind = byHand.kind,
     handLinkedId = (byHand.link as? HandLink.LinkedTo)?.id,
     handUnlinked = byHand.link == HandLink.Unlinked,

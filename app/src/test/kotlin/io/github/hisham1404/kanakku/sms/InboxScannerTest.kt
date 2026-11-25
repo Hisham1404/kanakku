@@ -39,6 +39,18 @@ class InboxScannerTest {
     /** How many times the ledger rebuild was queued. */
     private var rebuildsQueued = 0
 
+    /** Like a database transaction: when the block fails, the settings go back to how they were. */
+    private suspend fun inTransaction(block: suspend () -> Unit) {
+        val saved = settingsDao.values.toMap()
+        try {
+            block()
+        } catch (e: Throwable) {
+            settingsDao.values.clear()
+            settingsDao.values.putAll(saved)
+            throw e
+        }
+    }
+
     private val scanner = InboxScanner(
         // Reads like InboxReader: oldest first, a page per pageSize rows. Every row counts as read,
         // but a page holds only the messages of senders Kanakku may keep.
@@ -54,7 +66,7 @@ class InboxScannerTest {
             }
         },
         rawMessages = RawMessageRepository(rawDao),
-        settings = SettingsRepository(settingsDao, inTransaction = { it() }, queueRebuildWork = { rebuildsQueued++ }),
+        settings = SettingsRepository(settingsDao, inTransaction = ::inTransaction, queueRebuildWork = { rebuildsQueued++ }),
         queueParse = { ids -> queued += ids },
         now = { clock },
     )
@@ -259,6 +271,28 @@ class InboxScannerTest {
         assertEquals(250, scanner.firstScan())
         assertEquals(450, rawDao.rows.size)
         assertTrue(scanner.isFirstScanDone())
+        assertEquals(1, rebuildsQueued)
+    }
+
+    @Test
+    fun `a full scan whose rebuild request cannot be saved records no finished scan, so the next one reads everything again`() = runTest {
+        inbox += alert(clock - dayMs)
+        // The rebuild request cannot be written, as on a full disk.
+        settingsDao.beforePut = { key -> check(key != SettingsRepository.KEY_LEDGER_REBUILD) { "disk full" } }
+
+        assertFailsWith<IllegalStateException> { scanner.firstScan() }
+
+        assertNull(settingsDao.values[InboxScanner.KEY_GATE_VERSION], "Saved with the rebuild request, or not at all")
+        assertNull(settingsDao.values[InboxScanner.KEY_FIRST_SCAN_DONE_AT])
+        assertFalse(scanner.isFirstScanDone())
+        assertEquals(0, rebuildsQueued)
+
+        // The next catch-up is a full scan again, and asks for the rebuild this time.
+        settingsDao.beforePut = {}
+        scanner.catchUp()
+        assertEquals(null, reads.last())
+        assertTrue(scanner.isFirstScanDone())
+        assertNotNull(settingsDao.values[SettingsRepository.KEY_LEDGER_REBUILD])
         assertEquals(1, rebuildsQueued)
     }
 

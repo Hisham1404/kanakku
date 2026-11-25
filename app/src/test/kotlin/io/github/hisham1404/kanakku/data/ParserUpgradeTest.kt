@@ -99,6 +99,19 @@ class ParserUpgradeTest {
     }
 
     @Test
+    fun `a message you marked not money is read again only for a new OTP detector`() = runTest {
+        row(1, ParseStatus.NOT_MONEY)
+        upgrade(versions + (OtpDetector.VERSION_KEY to 1)).queueRereads()
+        queued.clear()
+
+        // Every set changes: the unknown queue would be read again, but not this message.
+        assertEquals(0, upgrade(versions.mapValues { it.value + 1 } + (OtpDetector.VERSION_KEY to 1)).queueRereads())
+        // A new detector may read it as an OTP, which must not be kept.
+        assertEquals(1, upgrade(versions.mapValues { it.value + 1 } + (OtpDetector.VERSION_KEY to 2)).queueRereads())
+        assertEquals(listOf(listOf(1L)), queued)
+    }
+
+    @Test
     fun `nothing is queued when no message needs it, and the versions are still saved`() = runTest {
         row(2, ParseStatus.TRANSACTION, "icici-bank", 3)
 

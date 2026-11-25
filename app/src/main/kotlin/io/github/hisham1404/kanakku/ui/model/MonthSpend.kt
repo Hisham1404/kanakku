@@ -1,6 +1,6 @@
 package io.github.hisham1404.kanakku.ui.model
 
-import io.github.hisham1404.kanakku.ui.format.monthName
+import io.github.hisham1404.kanakku.ui.format.monthLabel
 import io.github.hisham1404.kanakku.ui.format.monthShortName
 import java.time.LocalDate
 import java.time.YearMonth
@@ -14,21 +14,24 @@ enum class Pace {
 }
 
 /**
- * This month's spend against last month's, as Home's hero and both spendlines show it
- * (design kit 7).
+ * A month's spend against the month before, as Home's hero and both spendlines show it
+ * (design kit 7): this month by today, or a past month you picked (decision 17) in full.
  *
- * @property today the day the figures run to.
- * @property monthName "November".
+ * @property today the day the figures run to: today, or a past month's last day.
+ * @property isPast true for a past month: it is over, so the screens say "in October" rather
+ * than "by this day in October", and the spendline has no today's dot.
+ * @property monthName "November", or "December 2025" for a month in another year.
  * @property previousMonthName "October".
  * @property spentPaise spend so far this month: spend and fees, less refunds. The hero shows it
  * in whole rupees.
- * @property previousByTodayPaise last month's spend by the same day, or null when the ledger has
- * nothing for last month.
+ * @property previousByTodayPaise last month's spend by the same day (for a past month, all of
+ * it), or null when the ledger has nothing for last month.
  * @property previousMonthTotalPaise last month's whole spend, or null likewise.
  * @property spendline the two running totals the chart draws.
  */
 data class MonthSpend(
     val today: LocalDate,
+    val isPast: Boolean,
     val monthName: String,
     val previousMonthName: String,
     val spentPaise: Long,
@@ -63,24 +66,30 @@ data class MonthSpend(
 }
 
 /**
- * Works out [MonthSpend] for the month [today] falls in.
+ * Works out [MonthSpend] for [month]: the month [today] falls in, by today, or a past month to
+ * its last day (decision 17).
  *
- * @param previousMonthCumulative last month's running spend, from [LedgerSource.cumulativeSpend].
+ * @param previousMonthCumulative the running spend of the month before [month], from
+ * [LedgerSource.cumulativeSpend].
  */
 fun buildMonthSpend(
     transactions: List<LedgerTransaction>,
     previousMonthCumulative: List<Long>,
     today: LocalDate,
+    month: YearMonth = YearMonth.from(today),
 ): MonthSpend {
-    val month = YearMonth.from(today)
-    val current = cumulativeSpend(transactions, month, lastDay = today.dayOfMonth)
+    val isPast = month < YearMonth.from(today)
+    val runsTo = if (isPast) month.atEndOfMonth() else today
+    val current = cumulativeSpend(transactions, month, lastDay = runsTo.dayOfMonth)
     // Last month may be shorter (31 March against 28 February): then compare with its last day.
-    val sameDayIndex = minOf(today.dayOfMonth, previousMonthCumulative.size) - 1
-    val previousMonthDay = today.minusMonths(1)
+    // A past month is over, so it is compared with the whole month before it.
+    val sameDayIndex = if (isPast) previousMonthCumulative.size - 1 else minOf(runsTo.dayOfMonth, previousMonthCumulative.size) - 1
+    val previousMonth = month.minusMonths(1)
     return MonthSpend(
-        today = today,
-        monthName = monthName(today),
-        previousMonthName = monthName(previousMonthDay),
+        today = runsTo,
+        isPast = isPast,
+        monthName = monthLabel(month, today),
+        previousMonthName = monthLabel(previousMonth, today),
         spentPaise = current.lastOrNull() ?: 0,
         previousByTodayPaise = previousMonthCumulative.getOrNull(sameDayIndex),
         previousMonthTotalPaise = previousMonthCumulative.lastOrNull(),
@@ -88,8 +97,9 @@ fun buildMonthSpend(
             currentMonthPaise = current,
             previousMonthPaise = previousMonthCumulative,
             daysInMonth = month.lengthOfMonth(),
-            monthShortName = monthShortName(today),
-            previousMonthName = monthName(previousMonthDay),
+            monthShortName = monthShortName(runsTo),
+            previousMonthName = monthLabel(previousMonth, today),
+            endsToday = !isPast,
         ),
     )
 }

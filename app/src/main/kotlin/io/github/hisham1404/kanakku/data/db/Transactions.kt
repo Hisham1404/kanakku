@@ -86,7 +86,14 @@ enum class TxnSource {
  * @property linkedTxnId the other side of a transfer, card bill payment, reversal or derived card
  *   side (rule 6).
  * @property derived true for a row the ledger made itself because no SMS reports that side.
- * @property excluded true when the row counts nowhere, such as a duplicate alert.
+ * @property excluded true when the ledger set the row aside: a sure duplicate alert, or a row kept
+ *   aside ([keptAside]). Whether a row counts is LedgerRow's counts(), which also reads [handCounted].
+ * @property keptAside true for a row kept, set aside, for what you set on it, while its SMS no longer
+ *   reads as a transaction or its card side is no longer made (decision 38). It counts nowhere,
+ *   shows in no list and is never one of the rows a new transaction looks through.
+ * @property notAdded true when the row's SMS names card or account digits that are none of your
+ *   accounts, or its account is one you archived (decision 26). The row is kept, shown muted with
+ *   the reason "Card or account not added", and counts nowhere until you add or restore the account.
  * @property handKind the kind you set by hand. With [handLinkedId], [handUnlinked],
  *   [handCategoryKey], [handCounted] and [note], it is the parser's ByHand: what you set by hand
  *   (decision 4). Null, or false for [handUnlinked], when you set nothing. Parsing again and
@@ -188,6 +195,8 @@ data class TransactionEntity(
     @ColumnInfo(name = "linked_txn_id") val linkedTxnId: Long? = null,
     val derived: Boolean = false,
     val excluded: Boolean = false,
+    @ColumnInfo(name = "kept_aside") val keptAside: Boolean = false,
+    @ColumnInfo(name = "not_added") val notAdded: Boolean = false,
     @ColumnInfo(name = "hand_kind") val handKind: Kind? = null,
     @ColumnInfo(name = "hand_linked_id") val handLinkedId: Long? = null,
     @ColumnInfo(name = "hand_unlinked") val handUnlinked: Boolean = false,
@@ -245,6 +254,15 @@ interface TransactionDao {
     @Transaction
     @Query("SELECT * FROM transactions WHERE id = :id")
     fun observeWithMessage(id: Long): Flow<TransactionWithMessage?>
+
+    /**
+     * Every transaction with the SMS it was read from, newest first, as they change: what the
+     * screens read (decision 14). Room reads the messages in a second query, in the same
+     * transaction, so a row and its message always agree.
+     */
+    @Transaction
+    @Query("SELECT * FROM transactions ORDER BY txn_date DESC, received_at DESC, id DESC")
+    fun observeAllWithMessages(): Flow<List<TransactionWithMessage>>
 
     /** Transactions dated from [from] up to, but not including, [until]. A month is its first day to the next month's first day. */
     @Query(

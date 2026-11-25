@@ -27,7 +27,7 @@ class SpendlineTest {
             entry(2, ICICI_CARD, Direction.DEBIT, Kind.SPEND, amountPaise = 25_000, receivedAt = at("18:00", nov(2))),
             entry(3, SBI_SAVINGS, Direction.DEBIT, Kind.FEE, amountPaise = 1_180, receivedAt = at("07:00", nov(5))),
         )
-        val line = spendline(november, entries)
+        val line = spendline(november, entries.asRows())
         assertEquals(november, line.month)
         assertEquals(30, line.cumulativePaise.size)
         assertEquals(0L, line.cumulativePaise[0])
@@ -44,7 +44,7 @@ class SpendlineTest {
             entry(1, ICICI_CARD, Direction.DEBIT, Kind.SPEND, amountPaise = 50_000, receivedAt = at("12:00", nov(3))),
             entry(2, ICICI_CARD, Direction.CREDIT, Kind.REFUND, amountPaise = 20_000, receivedAt = at("12:00", nov(10)), hints = setOf(TxnHint.REFUND)),
         )
-        val line = spendline(november, entries)
+        val line = spendline(november, entries.asRows())
         assertEquals(50_000L, line.cumulativePaise[2])
         assertEquals(50_000L, line.cumulativePaise[8])
         assertEquals(30_000L, line.cumulativePaise[9])
@@ -54,7 +54,7 @@ class SpendlineTest {
     @Test
     fun `a refund for last month's purchase can take the month below zero`() {
         val refund = entry(1, ICICI_CARD, Direction.CREDIT, Kind.REFUND, amountPaise = 20_000, receivedAt = at("12:00", nov(4)))
-        assertEquals(-20_000L, spendline(november, listOf(refund)).totalPaise)
+        assertEquals(-20_000L, spendline(november, listOf(refund).asRows()).totalPaise)
     }
 
     @Test
@@ -67,7 +67,7 @@ class SpendlineTest {
             entry(5, SBI_SAVINGS, Direction.DEBIT, Kind.INVESTMENT, receivedAt = at("10:00", nov(9))),
             entry(6, SBI_SAVINGS, Direction.CREDIT, Kind.INCOME, receivedAt = at("10:00", nov(12))),
         )
-        val line = spendline(november, entries)
+        val line = spendline(november, entries.asRows())
         assertEquals(0L, line.totalPaise)
         assertEquals(List(30) { 0L }, line.cumulativePaise)
     }
@@ -80,7 +80,7 @@ class SpendlineTest {
             entry(3, SBI_SAVINGS, Direction.CREDIT, Kind.REFUND, receivedAt = at("10:00", nov(3)), excluded = true),
             entry(4, SBI_SAVINGS, Direction.DEBIT, Kind.CASH_WITHDRAWAL, receivedAt = at("10:00", nov(4)), excluded = true),
         )
-        assertEquals(50_000L, spendline(november, entries).totalPaise)
+        assertEquals(50_000L, spendline(november, entries.asRows()).totalPaise)
     }
 
     @Test
@@ -88,9 +88,9 @@ class SpendlineTest {
         val entries = listOf(
             entry(1, SBI_SAVINGS, Direction.DEBIT, Kind.CASH_WITHDRAWAL, amountPaise = 200_000, receivedAt = at("10:00", nov(7)), channel = Channel.ATM),
         )
-        assertEquals(200_000L, spendline(november, entries, countCashWithdrawals = true).totalPaise)
-        assertEquals(0L, spendline(november, entries, countCashWithdrawals = false).totalPaise)
-        assertEquals(200_000L, spendline(november, entries).totalPaise)
+        assertEquals(200_000L, spendline(november, entries.asRows(), countCashWithdrawals = true).totalPaise)
+        assertEquals(0L, spendline(november, entries.asRows(), countCashWithdrawals = false).totalPaise)
+        assertEquals(200_000L, spendline(november, entries.asRows()).totalPaise)
     }
 
     /** The SBI ATM sequence of note 2, built the way the app builds it: dedupe, then pair. */
@@ -115,7 +115,7 @@ class SpendlineTest {
 
     @Test
     fun `note 2 - an ATM withdrawal, its failed alert and its reversal net to zero with cash counted`() {
-        val line = spendline(november, atmSequence(), countCashWithdrawals = true)
+        val line = spendline(november, atmSequence().asRows(), countCashWithdrawals = true)
         assertEquals(50_000L, line.cumulativePaise[20])
         assertEquals(0L, line.cumulativePaise[21])
         assertEquals(0L, line.totalPaise)
@@ -123,7 +123,7 @@ class SpendlineTest {
 
     @Test
     fun `note 2 - an ATM withdrawal, its failed alert and its reversal net to zero with cash not counted`() {
-        val line = spendline(november, atmSequence(), countCashWithdrawals = false)
+        val line = spendline(november, atmSequence().asRows(), countCashWithdrawals = false)
         assertEquals(List(30) { 0L }, line.cumulativePaise)
         assertEquals(0L, line.totalPaise)
     }
@@ -140,13 +140,13 @@ class SpendlineTest {
             channel = Channel.ATM, counterparty = "REVERSE ATM WDL", hints = setOf(TxnHint.REVERSAL),
         )
         assertNull(findPair(partBack, listOf(withdrawal), context))
-        assertEquals(0L, spendline(november, listOf(withdrawal, partBack), countCashWithdrawals = false).totalPaise)
-        assertEquals(150_000L, spendline(november, listOf(withdrawal, partBack), countCashWithdrawals = true).totalPaise)
+        assertEquals(0L, spendline(november, listOf(withdrawal, partBack).asRows(), countCashWithdrawals = false).totalPaise)
+        assertEquals(150_000L, spendline(november, listOf(withdrawal, partBack).asRows(), countCashWithdrawals = true).totalPaise)
         // A whole reversal more than 7 days later does not pair either.
         val lateBack = partBack.copy(id = 3, amountPaise = 200_000, receivedAt = at("10:06", nov(28)), date = nov(28))
         assertNull(findPair(lateBack, listOf(withdrawal), context))
-        assertEquals(0L, spendline(november, listOf(withdrawal, lateBack), countCashWithdrawals = false).totalPaise)
-        assertEquals(0L, spendline(november, listOf(withdrawal, lateBack), countCashWithdrawals = true).totalPaise)
+        assertEquals(0L, spendline(november, listOf(withdrawal, lateBack).asRows(), countCashWithdrawals = false).totalPaise)
+        assertEquals(0L, spendline(november, listOf(withdrawal, lateBack).asRows(), countCashWithdrawals = true).totalPaise)
     }
 
     @Test
@@ -160,7 +160,7 @@ class SpendlineTest {
                 2, SBI_SAVINGS, Direction.CREDIT, Kind.REFUND, amountPaise = 245_075, receivedAt = at("10:00", nov(26)),
                 reference = "604512398765", hints = setOf(TxnHint.REVERSAL), linkedId = 1,
             )
-            assertEquals(0L, spendline(november, listOf(payment, back)).totalPaise, "$kind")
+            assertEquals(0L, spendline(november, listOf(payment, back).asRows()).totalPaise, "$kind")
         }
         // Money back for a failed purchase still takes the purchase back off.
         val purchase = entry(1, SBI_SAVINGS, Direction.DEBIT, Kind.SPEND, amountPaise = 245_075, receivedAt = at("10:00", nov(21)), linkedId = 2)
@@ -168,8 +168,8 @@ class SpendlineTest {
             2, SBI_SAVINGS, Direction.CREDIT, Kind.REFUND, amountPaise = 245_075, receivedAt = at("10:00", nov(26)),
             hints = setOf(TxnHint.REVERSAL), linkedId = 1,
         )
-        assertEquals(0L, spendline(november, listOf(purchase, back)).totalPaise)
-        assertEquals(-245_075L, spendingPaise(back, purchase, countCashWithdrawals = true))
+        assertEquals(0L, spendline(november, listOf(purchase, back).asRows()).totalPaise)
+        assertEquals(-245_075L, spendPaise(back.asRow(), purchase.asRow(), countCashWithdrawals = true))
     }
 
     @Test
@@ -179,7 +179,7 @@ class SpendlineTest {
             2, SBI_SAVINGS, Direction.CREDIT, Kind.REFUND, receivedAt = at("09:00", nov(2)),
             channel = Channel.ATM, hints = setOf(TxnHint.REVERSAL), linkedId = 1,
         )
-        val rows = listOf(withdrawal, reversal)
+        val rows = listOf(withdrawal, reversal).asRows()
         val october = YearMonth.of(2026, 10)
         assertEquals(0L, spendline(october, rows, countCashWithdrawals = false).totalPaise)
         assertEquals(0L, spendline(november, rows, countCashWithdrawals = false).totalPaise)
@@ -195,7 +195,7 @@ class SpendlineTest {
             entry(2, SBI_SAVINGS, Direction.DEBIT, Kind.CARD_PAYMENT, amountPaise = 30_000, receivedAt = at("10:00", nov(20)), linkedId = 3),
             entry(3, ICICI_CARD, Direction.CREDIT, Kind.CARD_PAYMENT, amountPaise = 30_000, receivedAt = at("10:05", nov(20)), linkedId = 2),
         )
-        val line = spendline(november, entries)
+        val line = spendline(november, entries.asRows())
         assertEquals(0L, line.cumulativePaise[3])
         assertEquals(30_000L, line.cumulativePaise[4])
         assertEquals(30_000L, line.cumulativePaise[19])
@@ -209,7 +209,7 @@ class SpendlineTest {
             entry(2, SBI_SAVINGS, Direction.DEBIT, Kind.SPEND, amountPaise = 22_000, receivedAt = at("10:00", nov(30))),
             entry(3, SBI_SAVINGS, Direction.DEBIT, Kind.SPEND, amountPaise = 33_000, receivedAt = at("10:00", LocalDate.of(2026, 12, 1))),
         )
-        val line = spendline(november, entries)
+        val line = spendline(november, entries.asRows())
         assertEquals(0L, line.cumulativePaise[28])
         assertEquals(22_000L, line.totalPaise)
     }
@@ -218,7 +218,7 @@ class SpendlineTest {
     fun `February has one value per day`() {
         val february = YearMonth.of(2027, 2)
         val spend = entry(1, SBI_SAVINGS, Direction.DEBIT, Kind.SPEND, amountPaise = 9_900, receivedAt = at("10:00", LocalDate.of(2027, 2, 28)))
-        val line = spendline(february, listOf(spend))
+        val line = spendline(february, listOf(spend).asRows())
         assertEquals(28, line.cumulativePaise.size)
         assertEquals(0L, line.cumulativePaise[26])
         assertEquals(9_900L, line.cumulativePaise[27])

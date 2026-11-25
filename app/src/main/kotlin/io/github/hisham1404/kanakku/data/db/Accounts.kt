@@ -119,10 +119,14 @@ interface AccountDao {
     @Query("SELECT * FROM accounts WHERE id = :id")
     fun observe(id: Long): Flow<AccountWithCards?>
 
-    /** Accounts that are not archived, read once. Matching uses these to find an SMS's account. */
+    /**
+     * Every account, archived ones too, read once. The ledger rules see them all, archived ones
+     * marked, so an archived account's rows keep it as their account and count nowhere until you
+     * restore it (decision 26).
+     */
     @Transaction
-    @Query("SELECT * FROM accounts WHERE archived = 0 ORDER BY id")
-    suspend fun active(): List<AccountWithCards>
+    @Query("SELECT * FROM accounts ORDER BY id")
+    suspend fun all(): List<AccountWithCards>
 
     /** Adds an account and returns its new id. Prefer [insertWithCards]. */
     @Insert

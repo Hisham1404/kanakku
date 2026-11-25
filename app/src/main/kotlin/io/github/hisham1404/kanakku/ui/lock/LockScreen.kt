@@ -39,9 +39,12 @@ import io.github.hisham1404.kanakku.ui.theme.KanakkuTheme
  *
  * With no screen lock on the phone it cannot ask at all, and it stays locked: it never opens
  * without proof. It says to set a screen lock, and checks again when you come back.
+ *
+ * @param askNow false while the settings are still being read (decision 15): the lock screen
+ * shows, but does not ask until the app knows the lock is on.
  */
 @Composable
-fun LockRoute(appLock: AppLock, modifier: Modifier = Modifier) {
+fun LockRoute(appLock: AppLock, modifier: Modifier = Modifier, askNow: Boolean = true) {
     // .current reads the Android context this screen runs in (a CompositionLocal, like React context).
     val context = LocalContext.current
     val method = rememberLockMethod()
@@ -49,10 +52,12 @@ fun LockRoute(appLock: AppLock, modifier: Modifier = Modifier) {
     // Saved, so turning the phone does not ask a second time. It starts at false each time the
     // app locks, because this screen leaves the screen while the app is unlocked.
     var askedOnce by rememberSaveable { mutableStateOf(false) }
-    // LifecycleResumeEffect runs when the screen resumes, and again if `method` changes. It asks
-    // once only: the prompt itself pauses the screen, and asking on every resume would never end.
-    LifecycleResumeEffect(method) {
-        if (!askedOnce && method != LockMethod.Unavailable) {
+    // LifecycleResumeEffect runs when the screen resumes, and again if `method` or `askNow`
+    // changes. It asks once only: the prompt itself pauses the screen, and asking on every resume
+    // would never end. While the settings are still being read, askNow is false; when it turns
+    // true the effect runs again and asks, even though the screen has not paused in between.
+    LifecycleResumeEffect(method, askNow) {
+        if (askNow && !askedOnce && method != LockMethod.Unavailable) {
             askedOnce = true
             prompt.ask(method)
         }

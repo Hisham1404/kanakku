@@ -1,5 +1,7 @@
 package io.github.hisham1404.kanakku.ui.model
 
+import io.github.hisham1404.kanakku.parser.categories.Categories
+import io.github.hisham1404.kanakku.parser.categories.Category
 import io.github.hisham1404.kanakku.ui.format.groupIndian
 
 /** The most whole-rupee digits the cash sheet takes: up to ₹99,99,999. */
@@ -63,24 +65,34 @@ data class TypedAmount(val keys: String = "") {
         }
 }
 
-/** The categories on the cash sheet, in the board's order; Food & drinks starts selected. */
-val CashCategories: List<Category> = listOf(
-    Category.FoodAndDrinks,
-    Category.Transport,
-    Category.Groceries,
-    Category.People,
-    Category.Other,
+/** The categories on the cash sheet, by key, in the board's order; Food and dining starts selected. */
+val CashCategoryKeys: List<String> = listOf(
+    Categories.FOOD,
+    Categories.TRANSPORT,
+    Categories.GROCERIES,
+    Categories.PEOPLE,
+    Categories.OTHER,
 )
+
+/**
+ * The cash sheet's chips: [CashCategoryKeys] as the category list [categories] names them, in the
+ * board's order. A key the list does not have is left out.
+ */
+fun cashChips(categories: List<Category>): List<Category> =
+    CashCategoryKeys.mapNotNull { key -> categories.firstOrNull { it.key == key } }
 
 /**
  * Everything the cash sheet shows.
  *
+ * @property categoryKey the chosen category's key (decision 13): the spend is saved under it.
+ * @property chips the category chips (see [cashChips]).
  * @property saving true while the spend is being added, so a second tap on Save adds nothing.
  * @property saved true once it is in the ledger: the sheet then closes itself.
  */
 data class QuickAddUiState(
     val amount: TypedAmount = TypedAmount(),
-    val category: Category = CashCategories.first(),
+    val categoryKey: String = CashCategoryKeys.first(),
+    val chips: List<Category> = emptyList(),
     val saving: Boolean = false,
     val saved: Boolean = false,
 ) {

@@ -72,7 +72,11 @@ data class FoundAccount(
     val kind: AccountKind,
     val fullName: String,
     val name: String,
-)
+) {
+    // A data class prints every property in toString(). This one prints no name or digits, so a
+    // stray log line cannot leak them.
+    override fun toString() = "FoundAccount(id=$id, kind=$kind)"
+}
 
 /** One SMS template and its version. Settings shows `TemplateVersion("ICICI", 3)` as "ICICI v3". */
 data class TemplateVersion(val name: String, val version: Int)

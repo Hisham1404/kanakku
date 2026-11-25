@@ -30,7 +30,6 @@ class AppLock(
 
     // When the app last went to the background, or null while it is on screen.
     private var backgroundSince: Long? = null
-    private var watching = false
 
     /** Locks now, as on a fresh open of the app. */
     fun lock() {
@@ -76,21 +75,33 @@ class AppLock(
     }
 
     /**
-     * Follows the whole app going to the background and coming back, through [processLifecycle]
-     * (ProcessLifecycleOwner's lifecycle, which hears about every activity at once). Calling it
-     * again does nothing, so MainActivity can call it each time it is created.
+     * Follows MainActivity going to the background and coming back (decision 29): its own stop
+     * starts the count, so "Immediately" locks on every return, however quick. The process-wide
+     * lifecycle would only report the app stopped 0.7 seconds after its last screen went.
+     *
+     * Turning the phone also stops the activity, to rebuild it; [isChangingConfigurations] is
+     * true then, and that stop does not count. Each new activity calls this with its own
+     * [activityLifecycle], which ends with that activity.
      */
-    fun watch(processLifecycle: Lifecycle) {
-        if (watching) return
-        watching = true
+    fun watch(activityLifecycle: Lifecycle, isChangingConfigurations: () -> Boolean) {
         // An object expression makes a one-off object, like an inline class in Java or a
         // literal object with methods in JavaScript.
-        processLifecycle.addObserver(
+        activityLifecycle.addObserver(
             object : DefaultLifecycleObserver {
                 override fun onStart(owner: LifecycleOwner) = onAppForeground()
 
-                override fun onStop(owner: LifecycleOwner) = onAppBackground()
+                override fun onStop(owner: LifecycleOwner) {
+                    if (!isChangingConfigurations()) onAppBackground()
+                }
             },
         )
     }
 }
+
+/**
+ * True when the lock screen shows instead of the app: while the settings are still being read,
+ * since the app cannot yet know whether the lock is on (decision 15: the lock fails closed), and
+ * while the lock is on and not passed.
+ */
+fun lockScreenShows(settingsLoaded: Boolean, lockOn: Boolean, locked: Boolean): Boolean =
+    !settingsLoaded || (lockOn && locked)

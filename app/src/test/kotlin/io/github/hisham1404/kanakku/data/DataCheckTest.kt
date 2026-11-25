@@ -3,6 +3,7 @@ package io.github.hisham1404.kanakku.data
 import io.github.hisham1404.kanakku.data.db.LedgerCounts
 import io.github.hisham1404.kanakku.data.db.PairCount
 import io.github.hisham1404.kanakku.data.db.ParseStatus
+import io.github.hisham1404.kanakku.data.db.SetAsideFlags
 import io.github.hisham1404.kanakku.data.db.StatusCount
 import io.github.hisham1404.kanakku.parser.ledger.PairStrength
 import io.github.hisham1404.kanakku.parser.ledger.PairType
@@ -13,11 +14,14 @@ import kotlin.test.assertTrue
 
 /** Every count is made up. */
 class DataCheckTest {
-    private val emptyLedger = LedgerCounts(transactions = 0, sureDuplicates = 0, possibleDuplicates = 0, derivedSides = 0, failedSaves = 0)
+    private val emptyLedger = LedgerCounts(transactions = 0, possibleDuplicates = 0, derivedSides = 0, failedSaves = 0)
+
+    /** A sure duplicate the ledger set aside, with nothing you said about counting it. */
+    private val sureDuplicate = SetAsideFlags(keptAside = false, handCounted = null, duplicateSure = true)
 
     @Test
     fun `an empty database lists every status and pair type as zero, and no scan yet`() {
-        val check = DataCheck.from(statuses = emptyList(), ledger = emptyLedger, pairs = emptyList(), lastScanAt = null)
+        val check = DataCheck.from(statuses = emptyList(), ledger = emptyLedger, setAside = emptyList(), pairs = emptyList(), lastScanAt = null)
 
         assertEquals(ParseStatus.entries.toSet(), check.messages.keys)
         assertTrue(check.messages.values.all { it == 0 })
@@ -30,7 +34,8 @@ class DataCheckTest {
     fun `each count lands on its status, its pair type and strength, or its ledger line`() {
         val check = DataCheck.from(
             statuses = listOf(StatusCount(ParseStatus.TRANSACTION, 120), StatusCount(ParseStatus.UNKNOWN, 7)),
-            ledger = LedgerCounts(transactions = 131, sureDuplicates = 4, possibleDuplicates = 2, derivedSides = 3, failedSaves = 1),
+            ledger = LedgerCounts(transactions = 131, possibleDuplicates = 2, derivedSides = 3, failedSaves = 1),
+            setAside = List(4) { sureDuplicate },
             pairs = listOf(
                 PairCount(PairType.TRANSFER, PairStrength.STRONG, 9),
                 PairCount(PairType.TRANSFER, PairStrength.WEAK, 2),
@@ -55,6 +60,27 @@ class DataCheckTest {
 
     @Test
     fun `a last scan time that is not a number shows as no scan`() {
-        assertNull(DataCheck.from(emptyList(), emptyLedger, emptyList(), lastScanAt = "soon").lastScanAt)
+        assertNull(DataCheck.from(emptyList(), emptyLedger, emptyList(), emptyList(), lastScanAt = "soon").lastScanAt)
+    }
+
+    @Test
+    fun `duplicates set aside are the sure duplicates that count nowhere, not one you counted or a row kept set aside`() {
+        val check = DataCheck.from(
+            statuses = emptyList(),
+            ledger = emptyLedger,
+            setAside = listOf(
+                sureDuplicate,
+                // You said it does not count either: still a duplicate set aside.
+                sureDuplicate.copy(handCounted = false),
+                // You counted it: your word that it is a payment of its own (decision 37).
+                sureDuplicate.copy(handCounted = true),
+                // Kept set aside for what you set on it (decision 38): no duplicate record.
+                SetAsideFlags(keptAside = true, handCounted = null, duplicateSure = null),
+            ),
+            pairs = emptyList(),
+            lastScanAt = null,
+        )
+
+        assertEquals(2, check.duplicatesSetAside)
     }
 }
